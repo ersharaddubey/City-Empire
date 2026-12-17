@@ -5,7 +5,6 @@ import { newGameState, START_CASH } from "../game/engine.js";
 const expires = () => new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
 const code = () => crypto.randomBytes(3).toString("hex").toUpperCase();
 const removePlayer = (state, userId) => {
-  const removed = state.players.find(p => String(p.userId) === String(userId));
   state.players = state.players.filter(p => String(p.userId) !== String(userId));
   state.tiles = state.tiles.map(t => t.ownerId === String(userId) ? { ...t, ownerId: null, level: 0 } : t);
   state.players.forEach(p => {
@@ -52,11 +51,10 @@ export async function quitAndClone(id, userId) {
       if (!quitter) throw Error("No active membership");
       const survivors = active.filter(m => String(m.userId) !== String(userId));
       parent.lastActivityAt = new Date(); parent.expiresAt = expires();
-      if (!survivors.length) { parent.status = "archived"; quitter.status = "left"; await parent.save({ session }); return; }
+      if (!survivors.length) { await parent.save({ session }); return; }
       const childState = JSON.parse(JSON.stringify(parent.state));
       for (const member of survivors) { member.status = "left"; removePlayer(parent.state, String(member.userId)); }
       removePlayer(childState, String(userId));
-      quitter.status = "left";
       parent.status = "active";
       await parent.save({ session });
       child = new Room({
