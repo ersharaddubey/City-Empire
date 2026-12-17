@@ -18,7 +18,7 @@ const activePlayer = (state, userId) => {
 export function roll(state, userId, dice = rollDice()) {
   const p = activePlayer(state, userId);
   if (!Array.isArray(dice) || dice.length !== 2 || dice.some(n => !Number.isInteger(n) || n < 1 || n > 6)) throw Error("Invalid dice");
-  const total = dice[0] + dice[1], old = p.position;
+  if (p.hasRolled) throw Error("You have already rolled this turn");\n  p.hasRolled = true;\n  const total = dice[0] + dice[1], old = p.position;
   p.position = (old + total) % 40;
   if (p.position < old) { p.cash += 200; state.bank -= 200; }
   state.lastDice = dice;
@@ -85,7 +85,7 @@ export function finishTurn(state, userId) {
     let next = state.turnIndex, checked = 0;
     do { next = (next + 1) % state.players.length; checked++; } while (state.players[next]?.bankrupt && checked < state.players.length);
     state.turnIndex = next;
-  } else p.extraTurn = false;
+  } else { p.extraTurn = false; p.hasRolled = false; }
   if (state.turnIndex === 0) state.round++;
   const alive = state.players.filter(x => !x.bankrupt);
   if (alive.length === 1) state.winnerId = alive[0].userId;
