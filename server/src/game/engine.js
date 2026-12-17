@@ -83,6 +83,7 @@ export function playCard(state, userId, cardId) {
 }
 export function finishTurn(state, userId) {
   const p = activePlayer(state, userId);
+  if (!p.hasRolled) throw Error("Roll the dice before ending your turn");
   p.businesses.forEach(b => { const fee = Math.min(p.cash, b.maintenance); p.cash -= fee; state.bank += fee; });
   if (p.cash <= 0) p.bankrupt = true;
   if (!p.extraTurn) {
