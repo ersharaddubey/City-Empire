@@ -12,7 +12,7 @@ const removePlayer = (state, userId) => {
     p.properties = p.properties.filter(id => state.tiles.some(t => t.id === id && t.ownerId === p.userId));
     p.businesses = p.businesses.filter(b => state.tiles.some(t => t.id === b.tileId && t.ownerId === p.userId));
   });
-  if (removed && state.players.length) state.turnIndex = Math.min(state.turnIndex, state.players.length - 1);
+  state.turnIndex = 0;
 };
 export async function createRoom({ board, mode, user }) {
   const members = [{ userId: user._id, seat: 0, displayName: user.username, kind: "human" }];
