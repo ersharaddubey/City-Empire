@@ -1,11 +1,116 @@
-import{useEffect,useState}from"react";const API=import.meta.env.VITE_API_URL||"http://localhost:5000/api";
-export default function App(){const[token,setToken]=useState(localStorage.getItem("ce-token")||""),[user,setUser]=useState(null),[mode,setMode]=useState("login"),[form,setForm]=useState({username:"",email:"",password:""}),[board,setBoard]=useState("india"),[room,setRoom]=useState(null),[notice,setNotice]=useState("");
-async function api(path,opts={}){const res=await fetch(API+path,{...opts,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...opts.headers}});const data=await res.json();if(!res.ok)throw Error(data.message||"Request failed");return data;}
-useEffect(()=>{if(token)api("/auth/me").then(setUser).catch(()=>{});},[token]);
-async function auth(e){e.preventDefault();try{const d=await api("/auth/"+mode,{method:"POST",body:JSON.stringify(form)});localStorage.setItem("ce-token",d.token);setToken(d.token);setUser(d.user);}catch(e){setNotice(e.message);}}
-async function create(){try{setRoom(await api("/rooms",{method:"POST",body:JSON.stringify({board,mode:"online"})}));setNotice("New room created.");}catch(e){setNotice(e.message);}}
-async function resume(){try{const r=await api("/rooms/resume");setRoom(r);setNotice(r?"Saved branch resumed.":"No active saved game.");}catch(e){setNotice(e.message);}}
-async function game(action,body={}){try{const d=await api("/game/"+room._id+"/"+action,{method:"POST",body:JSON.stringify(body)});setRoom(d.room);setNotice(action==="roll"?"Dice: "+d.result.dice.join(" + "):"Action completed.");}catch(e){setNotice(e.message);}}
-async function quit(){try{const d=await api("/rooms/"+room._id+"/quit",{method:"POST",body:"{}"});setRoom(d.childRoom||null);setNotice(d.childRoom?"Survivors moved to an independent cloned room.":"Room archived.");}catch(e){setNotice(e.message);}}
-if(!token)return <main className="auth"><section className="auth-card"><div className="logo">CE</div><p className="eyebrow">YOUR CITY. YOUR EMPIRE.</p><h1>Build a legacy<br/><span>that lasts.</span></h1><p className="muted">Cities. Deals. Strategy. Your next move changes everything.</p><form onSubmit={auth}>{mode==="register"&&<input placeholder="Player name" required value={form.username} onChange={e=>setForm({...form,username:e.target.value})}/>}<input type="email" placeholder="Email address" required value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/><input type="password" placeholder="Password (8+ characters)" required value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/><button className="primary">{mode==="login"?"Enter the empire":"Create account"}</button></form><button className="link" onClick={()=>setMode(mode==="login"?"register":"login")}>{mode==="login"?"New player? Create account":"Already registered? Sign in"}</button>{notice&&<p>{notice}</p>}</section></main>;
-return <main className="shell"><header><div className="brand"><div className="logo small">CE</div><div><b>CITY EMPIRE</b><small>BUILD YOUR LEGACY</small></div></div><span className="user">{user?.username||"Player"}</span></header><section className="hero"><p className="eyebrow">THE WORLD IS YOUR BOARD</p><h1>Every move builds<br/><span>your empire.</span></h1><p>Buy cities. Build businesses. Outsmart the market.</p></section><section className="panel"><p className="eyebrow">NEW GAME</p><h2>Choose your board</h2><div className="choices"><button className={board==="india"?"chosen":""} onClick={()=>setBoard("india")}>🇮🇳 India</button><button className={board==="world"?"chosen":""} onClick={()=>setBoard("world")}>🌍 World</button></div><div className="actions"><button className="primary" onClick={create}>＋ Create room</button><button className="secondary" onClick={resume}>↻ Continue saved game</button></div><p className="muted">Up to 4 players · Online multiplayer foundation · AI seats supported by API</p></section>{room&&<section className="panel"><p className="eyebrow">ROOM {room.roomCode}</p><h2>{room.board==="india"?"India Empire":"World Empire"}</h2><div className="players">{room.state.players.map(p=><div className="player" key={p.userId}><b>{p.name}</b><span>{p.cash.toLocaleString()} CE</span><small>Position {p.position+1}</small></div>)}</div><div className="actions"><button className="primary" onClick={()=>game("roll")}>🎲 Roll dice</button><button className="secondary" onClick={()=>game("end-turn")}>End turn →</button><button className="danger" onClick={quit}>Leave & clone room</button></div><p className="muted">Room state is stored server-side. Room code: {room.roomCode}</p></section>}{notice&&<div className="notice">{notice}</div>}<footer>© CITY EMPIRE · Play smart. Build big.</footer></main>}
+import { useEffect, useMemo, useState } from "react";
+
+const API = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
+const money = (n = 0) => new Intl.NumberFormat("en-IN").format(n);
+const tilePosition = (i) => {
+  if (i === 0) return [11, 11];
+  if (i <= 9) return [11, 11 - i];
+  if (i === 10) return [11, 1];
+  if (i <= 19) return [21 - i, 1];
+  if (i === 20) return [1, 1];
+  if (i <= 29) return [1, i - 19];
+  if (i === 30) return [1, 11];
+  return [i - 29, 11];
+};
+
+export default function App() {
+  const [token, setToken] = useState(localStorage.getItem("ce-token") || "");
+  const [user, setUser] = useState(null);
+  const [mode, setMode] = useState("login");
+  const [form, setForm] = useState({ username: "", email: "", password: "" });
+  const [board, setBoard] = useState("india");
+  const [room, setRoom] = useState(null);
+  const [roomCode, setRoomCode] = useState("");
+  const [selected, setSelected] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function api(path, opts = {}) {
+    const res = await fetch(API + path, {
+      ...opts,
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...opts.headers }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || "Request failed");
+    return data;
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    api("/auth/me").then(setUser).catch(() => { localStorage.removeItem("ce-token"); setToken(""); });
+  }, [token]);
+
+  useEffect(() => {
+    if (!room?._id || !token) return;
+    const timer = window.setInterval(() => {
+      api("/rooms/" + room._id).then((latest) => setRoom(latest)).catch(() => {});
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [room?._id, token]);
+
+  async function run(fn, success) {
+    setBusy(true);
+    try { await fn(); if (success) setNotice(success); }
+    catch (e) { setNotice(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function auth(e) {
+    e.preventDefault();
+    await run(async () => {
+      const data = await api("/auth/" + mode, { method: "POST", body: JSON.stringify(form) });
+      localStorage.setItem("ce-token", data.token); setToken(data.token); setUser(data.user);
+    });
+  }
+
+  async function createRoom() {
+    await run(async () => { const r = await api("/rooms", { method: "POST", body: JSON.stringify({ board, mode: "online" }) }); setRoom(r); setSelected(null); }, "Your game board is ready.");
+  }
+  async function joinRoom() {
+    await run(async () => { const r = await api("/rooms/" + roomCode.trim().toUpperCase() + "/join", { method: "POST", body: "{}" }); setRoom(r); setSelected(null); }, "Joined the city table.");
+  }
+  async function resume() {
+    await run(async () => { const r = await api("/rooms/resume"); setRoom(r); setSelected(null); }, "Saved game loaded.");
+  }
+  async function game(action, body = {}) {
+    await run(async () => { const data = await api("/game/" + room._id + "/" + action, { method: "POST", body: JSON.stringify(body) }); setRoom(data.room); if (action === "roll") setNotice("Dice: " + data.result.dice.join(" + ") + " · " + data.result.tile); setSelected(null); });
+  }
+  async function fillAI() {
+    await run(async () => { const r = await api("/rooms/" + room._id + "/ai-fill", { method: "POST", body: JSON.stringify({ count: 4 - room.members.filter(m => m.status === "active").length }) }); setRoom(r); }, "AI seats added. (Automated AI turns are not enabled yet.)");
+  }
+  async function quit() {
+    await run(async () => { const d = await api("/rooms/" + room._id + "/quit", { method: "POST", body: "{}" }); setRoom(d.childRoom || null); }, "Room branch updated.");
+  }
+
+  const players = room?.state?.players || [];
+  const current = players.length ? players[room.state.turnIndex % players.length] : null;
+  const me = players.find(p => String(p.userId) === String(user?._id || user?.id));
+  const selectedTile = selected == null ? null : room?.state?.tiles?.find(t => t.position === selected);
+  const owned = useMemo(() => room?.state?.tiles?.filter(t => t.ownerId && players.some(p => p.userId === t.ownerId)) || [], [room, players]);
+  const myTurn = current && me && String(current.userId) === String(me.userId);
+  const tileOwner = (tile) => players.find(p => String(p.userId) === String(tile.ownerId));
+
+  if (!token || !user) return <main className="auth"><section className="auth-card"><div className="brand-mark">CE</div><p className="eyebrow">YOUR CITY. YOUR EMPIRE.</p><h1>Build a legacy<br/><span>that lasts.</span></h1><p className="muted">Buy cities, grow businesses and build your empire with up to four players.</p><form onSubmit={auth}>{mode === "register" && <input placeholder="Player name" required value={form.username} onChange={e => setForm({ ...form, username: e.target.value })}/>}<input type="email" placeholder="Email address" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })}/><input type="password" placeholder="Password (8+ characters)" required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })}/><button className="primary" disabled={busy}>{mode === "login" ? "Enter the empire" : "Create account"}</button></form><button className="text-button" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "New player? Create account" : "Already registered? Sign in"}</button>{notice && <p className="notice">{notice}</p>}</section></main>;
+
+  return <main className="app-shell">
+    <header className="topbar"><div className="brand"><div className="brand-mark small">CE</div><div><b>CITY EMPIRE</b><small>PLAY SMART. BUILD BIG.</small></div></div><div className="top-user"><span className="online-dot"/>{user.username || "Player"}<button className="text-button" onClick={() => { localStorage.removeItem("ce-token"); setToken(""); setUser(null); setRoom(null); }}>Sign out</button></div></header>
+
+    {!room ? <><section className="welcome"><div><p className="eyebrow">THE WORLD IS YOUR BOARD</p><h1>Build your <span>empire.</span></h1><p className="muted">Choose a map, create a table or join your friends.</p></div><div className="welcome-stats"><b>4</b><span>PLAYERS PER TABLE</span><b>40</b><span>TILES PER BOARD</span></div></section>
+      <section className="lobby-grid"><div className="panel"><p className="eyebrow">NEW GAME</p><h2>Choose your board</h2><div className="board-choice"><button className={board === "india" ? "chosen" : ""} onClick={() => setBoard("india")}>🇮🇳 India Empire</button><button className={board === "world" ? "chosen" : ""} onClick={() => setBoard("world")}>🌍 World Empire</button></div><button className="primary wide" disabled={busy} onClick={createRoom}>＋ Create new table</button><button className="secondary wide" disabled={busy} onClick={resume}>↻ Continue saved game</button></div>
+      <div className="panel join-panel"><p className="eyebrow">PLAY WITH FRIENDS</p><h2>Join a table</h2><p className="muted">Enter the 6-character room code shared by the host.</p><input maxLength={6} placeholder="ROOM CODE" value={roomCode} onChange={e => setRoomCode(e.target.value.toUpperCase())}/><button className="secondary wide" disabled={busy || roomCode.trim().length < 6} onClick={joinRoom}>Join game →</button><div className="feature-pills"><span>Live turn updates</span><span>Shared city market</span><span>Saved progress</span></div></div></section>
+    </> : <>
+      <div className="game-heading"><div><p className="eyebrow">{room.board === "india" ? "🇮🇳 INDIA EMPIRE" : "🌍 WORLD EMPIRE"} · ROOM {room.roomCode}</p><h1>City <span>board</span></h1></div><div className="turn-indicator"><span className="online-dot"/><div><small>NOW PLAYING</small><b>{current?.name || "Waiting for player"}</b></div></div></div>
+      <section className="game-layout">
+        <div className="board-wrap"><div className="board-grid">{room.state.tiles.map((tile, i) => { const [row, col] = tilePosition(i); const owner = tileOwner(tile); const activeHere = players.filter(p => p.position === i); return <button key={tile.id} className={"tile tile-" + tile.type + (selected === i ? " selected" : "") + (owner ? " owned" : "")} style={{ gridRow: row, gridColumn: col, "--tile-accent": owner ? "#e6ad4e" : "#6d86a8" }} onClick={() => setSelected(i)}><span className="tile-index">{String(i + 1).padStart(2, "0")}</span><b>{tile.name}</b>{tile.price ? <small>₹{money(tile.price)} CE</small> : tile.amount ? <small>Pay ₹{money(tile.amount)}</small> : <small>{tile.type.toUpperCase()}</small>}{owner && <em>{owner.name}</em>}{tile.level > 0 && <i>LV {tile.level}</i>}{activeHere.length > 0 && <span className="tokens">{activeHere.map(p => <span key={p.userId} title={p.name}>{p.name.slice(0, 1).toUpperCase()}</span>)}</span>}</button>; })}<div className="board-center"><div className="center-brand">CITY <span>EMPIRE</span></div><p className="center-sub">{room.board === "india" ? "INDIA CITY CIRCUIT" : "GLOBAL CITY CIRCUIT"}</p><div className="dice-display">{room.state.lastDice ? room.state.lastDice.join(" · ") : "⚄  ⚄"}</div><div className="center-turn"><small>ROUND {room.state.round || 1}</small><b>{current?.name || "—"}'s turn</b></div><button className="primary roll-button" disabled={busy || !myTurn} onClick={() => game("roll")}>🎲 Roll dice</button><small className="center-hint">{myTurn ? "Your move — roll to travel" : "Waiting for the active player"}</small></div></div></div>
+        <aside className="game-sidebar">
+          <section className="panel bank-panel"><p className="eyebrow">CITY EMPIRE BANK</p><div className="bank-total"><span>YOUR CASH</span><b>₹{money(me?.cash || 0)} <small>CE</small></b></div><div className="bank-row"><span>Bank reserve</span><b>₹{money(room.state.bank)}</b></div><div className="bank-row"><span>Properties owned</span><b>{me?.properties?.length || 0}</b></div><div className="bank-row"><span>Business assets</span><b>{me?.businesses?.length || 0}</b></div></section>
+          <section className="panel players-panel"><div className="section-head"><div><p className="eyebrow">THE TABLE</p><h3>Players <span>{players.length}/4</span></h3></div><button className="mini-button" onClick={fillAI} disabled={busy || players.length >= 4}>+ AI</button></div>{players.map((p, i) => <div className={"player-row " + (current?.userId === p.userId ? "active-player" : "")} key={p.userId}><span className="player-avatar">{p.name.slice(0, 1).toUpperCase()}</span><div className="player-info"><b>{p.name}</b><small>Tile {p.position + 1} · {p.properties?.length || 0} cities</small></div><strong>₹{money(p.cash)}</strong></div>)}</section>
+          <section className="panel action-panel"><p className="eyebrow">CITY MARKET</p><h3>{selectedTile ? selectedTile.name : "Select a tile"}</h3>{selectedTile ? <><p className="muted">{selectedTile.type.toUpperCase()} {selectedTile.price ? "· Price ₹" + money(selectedTile.price) : ""}</p>{tileOwner(selectedTile) ? <p className="owner-note">Owned by {tileOwner(selectedTile).name} · Level {selectedTile.level || 0}</p> : selectedTile.price ? <button className="primary wide" disabled={busy || !myTurn} onClick={() => game("purchase", { tileId: selectedTile.id })}>Buy for ₹{money(selectedTile.price)}</button> : <p className="muted">Special tile — its effect resolves when a player lands here.</p>}{tileOwner(selectedTile)?.userId === me?.userId && <button className="secondary wide" disabled={busy || !myTurn} onClick={() => game("business", { tileId: selectedTile.id, businessType: "hotel" })}>Build hotel · Upgrade</button>}</> : <p className="muted">Tap any city or special tile on the board to see its price, owner and available action.</p>}<button className="secondary wide" disabled={busy || !myTurn} onClick={() => game("end-turn")}>End turn →</button><button className="danger wide" disabled={busy} onClick={quit}>Leave & clone room</button></section>
+        </aside>
+      </section>
+      <section className="panel asset-strip"><div><p className="eyebrow">PROPERTY PORTFOLIO</p><h3>City assets across the board</h3></div><div className="asset-list">{owned.length ? owned.map(t => <span key={t.id}>{t.name}<b>₹{money(t.price)}</b></span>) : <p className="muted">No cities purchased yet. Roll the dice and claim your first property.</p>}</div></section>
+    </>}
+    {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+    <footer>© CITY EMPIRE · A strategy game of cities, deals and ambition.</footer>
+  </main>;
+}
