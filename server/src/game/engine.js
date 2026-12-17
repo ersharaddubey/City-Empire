@@ -19,7 +19,8 @@ export function roll(state, userId, dice = rollDice()) {
   const p = activePlayer(state, userId);
   if (!Array.isArray(dice) || dice.length !== 2 || dice.some(n => !Number.isInteger(n) || n < 1 || n > 6)) throw Error("Invalid dice");
   if (p.hasRolled) throw Error("You have already rolled this turn");
-  p.hasRolled = true;\n  const total = dice[0] + dice[1], old = p.position;
+  p.hasRolled = true;
+  const total = dice[0] + dice[1], old = p.position;
   p.position = (old + total) % 40;
   if (p.position < old) { p.cash += 200; state.bank -= 200; }
   state.lastDice = dice;
