@@ -28,7 +28,7 @@ export async function joinRoom(roomCode,user){
  room.status="active";room.state=newGameState(room.board,room.members);
  room.lastActivityAt=new Date();room.expiresAt=expires();await room.save();return room;
 }
-// Quitter keeps an isolated parent branch; continuing members move to an isolated child branch.
+// Quitter retains the parent branch; survivors transfer to a separate child branch.
 export async function quitAndClone(id,userId){
  const session=await mongoose.startSession();let child=null;
  try{
@@ -41,17 +41,16 @@ export async function quitAndClone(id,userId){
    const survivors=active.filter(m=>String(m.userId)!==String(userId));
    parent.lastActivityAt=new Date();parent.expiresAt=expires();
    if(!survivors.length){await parent.save({session});return;}
-   const snapshot=JSON.parse(JSON.stringify(parent.state));
-   for(const member of survivors)member.status="left";
-   removePlayer(parent.state,String(userId));
+   const childState=JSON.parse(JSON.stringify(parent.state));
+   for(const member of survivors){member.status="left";removePlayer(parent.state,String(member.userId));}
+   removePlayer(childState,String(userId));
    parent.status="active";await parent.save({session});
-   removePlayer(snapshot,String(userId));
    child=new Room({
     roomCode:code(),matchId:parent.matchId,board:parent.board,mode:parent.mode,status:"active",
     parentRoomId:parent._id,branchId:crypto.randomUUID(),branchDepth:parent.branchDepth+1,
     members:survivors.map(m=>({userId:m.userId,seat:m.seat,displayName:m.displayName,kind:m.kind,status:"active"})),
-    state:snapshot,version:parent.version+1,lastActivityAt:new Date(),expiresAt:expires(),
-    history:[{type:"branch_created",parentRoomId:parent._id,removedPlayerId:String(userId)}]
+    state:childState,version:parent.version+1,lastActivityAt:new Date(),expiresAt:expires(),
+    history:[{type:"branch_created",parentRoomId:parent._id,quitterId:String(userId)}]
    });
    await child.save({session});
   });
