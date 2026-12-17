@@ -18,7 +18,8 @@ const activePlayer = (state, userId) => {
 export function roll(state, userId, dice = rollDice()) {
   const p = activePlayer(state, userId);
   if (!Array.isArray(dice) || dice.length !== 2 || dice.some(n => !Number.isInteger(n) || n < 1 || n > 6)) throw Error("Invalid dice");
-  if (p.hasRolled) throw Error("You have already rolled this turn");\n  p.hasRolled = true;\n  const total = dice[0] + dice[1], old = p.position;
+  if (p.hasRolled) throw Error("You have already rolled this turn");
+  p.hasRolled = true;\n  const total = dice[0] + dice[1], old = p.position;
   p.position = (old + total) % 40;
   if (p.position < old) { p.cash += 200; state.bank -= 200; }
   state.lastDice = dice;
@@ -42,6 +43,7 @@ export function roll(state, userId, dice = rollDice()) {
 }
 export function buy(state, userId, tileId) {
   const p = activePlayer(state, userId), t = state.tiles.find(x => x.id === tileId);
+  if (!p.hasRolled) throw Error("Roll the dice before buying");
   if (!t || !["property", "transport"].includes(t.type) || t.ownerId || p.position !== t.position) throw Error("You can buy only an unowned city where you landed");
   if (p.cash < t.price) throw Error("Insufficient cash");
   p.cash -= t.price; state.bank += t.price; t.ownerId = p.userId; p.properties.push(t.id);
@@ -50,6 +52,7 @@ export function buy(state, userId, tileId) {
 }
 export function build(state, userId, tileId, type = "hotel") {
   const p = activePlayer(state, userId), t = state.tiles.find(x => x.id === tileId);
+  if (!p.hasRolled) throw Error("Roll the dice before building");
   if (!t || t.ownerId !== p.userId || !["property", "transport"].includes(t.type)) throw Error("You must own this city before building");
   const allowed = ["hotel", "mall", "factory", "airport", "port", "hospital", "entertainment"];
   if (!allowed.includes(type)) throw Error("Invalid business type");
@@ -82,6 +85,7 @@ export function finishTurn(state, userId) {
   p.businesses.forEach(b => { const fee = Math.min(p.cash, b.maintenance); p.cash -= fee; state.bank += fee; });
   if (p.cash <= 0) p.bankrupt = true;
   if (!p.extraTurn) {
+    p.hasRolled = false;
     let next = state.turnIndex, checked = 0;
     do { next = (next + 1) % state.players.length; checked++; } while (state.players[next]?.bankrupt && checked < state.players.length);
     state.turnIndex = next;
