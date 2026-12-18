@@ -23,7 +23,7 @@ r.post("/:id/ai-fill",async(req,res,next)=>{try{
   bot.isAI=true;bot.aiDifficulty=difficulty;
   room.state.players.push(bot);room.members.push(member);active.push(member);created.push({userId:String(userId),name:bot.name,difficulty});
  }
- room.status="active";room.version++;room.lastActivityAt=new Date();room.expiresAt=new Date(Date.now()+Number(process.env.ROOM_TTL_DAYS||30)*86400000);
+ if(room.state.players.length>=2)room.state.phase="playing";\n room.status="active";room.version++;room.lastActivityAt=new Date();room.expiresAt=new Date(Date.now()+Number(process.env.ROOM_TTL_DAYS||30)*86400000);
  await room.save();req.app.get("io")?.to(String(room._id)).emit("room:state",room);
  res.json({room,created});
  }catch(e){next(e);}});
