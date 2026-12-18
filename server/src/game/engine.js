@@ -7,6 +7,7 @@ const RENT_MULTIPLIERS = [1, 2, 4, 7, 10];
 const BUSINESS_TYPES = ["house", "hotel", "mall", "factory", "airport", "port", "hospital", "entertainment"];
 const playerOf = (s, id) => s.players.find(p => p.userId === String(id));
 const currentPlayer = (s, id) => {
+  if (s.phase !== "playing") throw Error("The match has not started");
   const p = s.players[s.turnIndex % s.players.length];
   if (!p || p.userId !== String(id)) throw Error("It is not your turn");
   if (p.bankrupt) throw Error("This player is bankrupt");
@@ -160,6 +161,7 @@ export function startAuction(s,userId,tileId) {
  s.pendingAuction={tileId,highestBid:0,highestBidder:null,endsAfterRound:s.round+1,bids:[]};log(s,{type:"auction_started",tileId,userId});return s;
 }
 export function bidAuction(s,userId,amount) {
+ if(s.phase!=="playing")throw Error("The match has not started");
  const p=playerOf(s,userId),a=s.pendingAuction;
  if(!p||p.bankrupt||!a) throw Error("No active auction");
  if(s.round>=a.endsAfterRound) throw Error("This auction has closed for new bids");
@@ -174,6 +176,7 @@ export function closeAuction(s,userId) {
  log(s,{type:"auction_closed",tileId:a.tileId,winnerId:a.highestBidder,amount:a.highestBid});s.pendingAuction=null;return s;
 }
 export function proposeTrade(s,userId,offer) {
+ if(s.phase!=="playing")throw Error("The match has not started");
  const from=playerOf(s,userId),to=playerOf(s,offer.toUserId);
  if(!from||!to||from===to||from.bankrupt||to.bankrupt) throw Error("Invalid trade partner");
  if(!Array.isArray(offer.giveProperties||[])||!Array.isArray(offer.takeProperties||[])) throw Error("Trade properties must be lists");
@@ -187,6 +190,7 @@ export function proposeTrade(s,userId,offer) {
  s.trades.push(trade);log(s,{type:"trade_proposed",tradeId:trade.id});return trade;
 }
 export function respondTrade(s,userId,tradeId,accept) {
+ if(s.phase!=="playing")throw Error("The match has not started");
  const tr=s.trades.find(x=>x.id===tradeId&&x.status==="pending");
  if(!tr||tr.toUserId!==String(userId)) throw Error("Trade not found");
  if(accept){
