@@ -74,7 +74,7 @@ export async function quitAndClone(id, userId) {
       const childState = JSON.parse(JSON.stringify(parent.state));
       for (const member of survivors) { member.status = "left"; removePlayer(parent.state, String(member.userId)); }
       removePlayer(childState, String(userId));
-      parent.status = "active";
+      parent.status = parent.state.phase === "finished" ? "finished" : "active";
       await parent.save({ session });
       child = new Room({
         roomCode: code(), matchId: parent.matchId, board: parent.board, mode: parent.mode, matchLength: parent.matchLength, status: childState.phase === "finished" ? "finished" : "active",
