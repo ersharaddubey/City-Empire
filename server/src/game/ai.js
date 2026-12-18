@@ -1,4 +1,4 @@
-import { roll, buy, build, playCard, finishTurn, score } from "./engine.js";
+import { roll, buy, build, playCard, finishTurn, score, takeLoan, mortgage, settleDebt, declareBankruptcy } from "./engine.js";
 
 const SETTINGS = {
   easy: { reserve: 1800, buyChance: 0.45, buildReserve: 5000 },
@@ -16,6 +16,27 @@ export function runAiTurn(state, userId, difficulty = "medium") {
   const events = [];
   const diceEvent = roll(state, player.userId);
   events.push(diceEvent);
+
+  if (player.pendingDebt) {
+    while (player.cash < player.pendingDebt.amount && player.loans < 10000) {
+      const amount = Math.min(5000, 10000 - player.loans);
+      const allowed = [5000, 2000, 1000].find(n => n <= amount && player.loans + n <= 10000);
+      if (!allowed) break;
+      try { takeLoan(state, player.userId, allowed); } catch { break; }
+    }
+    for (const tile of state.tiles.filter(t => t.ownerId === player.userId && !t.mortgaged && !t.level)) {
+      if (player.cash >= player.pendingDebt.amount) break;
+      try { mortgage(state, player.userId, tile.id); } catch { /* Skip ineligible assets. */ }
+    }
+    if (player.cash >= player.pendingDebt.amount) {
+      settleDebt(state, player.userId);
+      events.push({ type: "ai_debt_settled" });
+    } else {
+      declareBankruptcy(state, player.userId);
+      events.push({ type: "ai_bankruptcy" });
+      return events;
+    }
+  }
 
   if (diceEvent.purchaseAvailable) {
     const tile = state.tiles[player.position];
