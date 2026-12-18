@@ -25,6 +25,11 @@ export default function App() {
   const [room, setRoom] = useState(null);
   const [roomCode, setRoomCode] = useState("");
   const [selected, setSelected] = useState(null);
+  const [tradeTargetId, setTradeTargetId] = useState("");
+  const [tradeGivePropertyId, setTradeGivePropertyId] = useState("");
+  const [tradeTakePropertyId, setTradeTakePropertyId] = useState("");
+  const [tradeGiveCash, setTradeGiveCash] = useState("0");
+  const [tradeTakeCash, setTradeTakeCash] = useState("0");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -91,6 +96,17 @@ export default function App() {
     await run(async () => { const d = await api("/rooms/" + room._id + "/quit", { method: "POST", body: "{}" }); setRoom(d.childRoom || null); }, "Room branch updated.");
   }
 
+  async function respondTrade(tradeId, accept) {
+    await run(async () => {
+      const data = await api("/game/" + room._id + "/trade/" + tradeId + "/respond", {
+        method: "POST",
+        body: JSON.stringify({ accept }),
+        headers: { "Idempotency-Key": crypto.randomUUID() }
+      });
+      setRoom(data.room);
+    }, accept ? "Trade accepted." : "Trade declined.");
+  }
+
   async function addAI(difficulty) {
     await run(async () => {
       const data = await api("/rooms/" + room._id + "/ai-fill", {
@@ -139,9 +155,16 @@ export default function App() {
         {selectedTile && !selectedTile.ownerId && ["property","transport"].includes(selectedTile.type) && <button className="secondary" disabled={busy || !myTurn} onClick={() => game("auction", { tileId: selectedTile.id })}>Start auction</button>}
         {room.state.pendingAuction && <><button className="secondary" disabled={busy} onClick={() => game("auction/bid", { amount: (room.state.pendingAuction.highestBid || 0) + 500 })}>Bid +500 CE</button><button className="secondary" disabled={busy || !myTurn} onClick={() => game("auction/close")}>Close auction</button></>}
         </div></div>
-        <div><p className="eyebrow">PLAYER TRADES</p><h3>Trade with a player</h3><p className="muted">Offer selected owned property and CE to another player. The other player must accept.</p>
-        <div className="tool-actions"><button className="secondary" disabled={busy || !me || players.filter(p=>p.userId!==me.userId&&!p.bankrupt).length===0} onClick={() => { const target=players.find(p=>p.userId!==me?.userId&&!p.bankrupt); const amount=Number(window.prompt("CE to offer (0 if none)","0")); if(target && Number.isFinite(amount) && amount>=0) game("trade",{toUserId:target.userId,giveProperties:selectedTile?.ownerId===me?.userId?[selectedTile.id]:[],giveCash:amount}); }}>Offer trade to next player</button>
-        {room.state.trades?.filter(t=>t.toUserId===me?.userId&&t.status==="pending").map(t=><button key={t.id} className="secondary" disabled={busy} onClick={()=>run(async()=>{const data=await api("/game/"+room._id+"/trade/"+t.id+"/respond",{method:"POST",body:JSON.stringify({accept:window.confirm("Accept this trade offer?")})});setRoom(data.room);},"Trade response saved.")}>Respond to trade offer</button>)}</div></div>
+        <div><p className="eyebrow">PLAYER TRADES</p><h3>Trade with a player</h3><p className="muted">Choose what you offer and what you want in return. The other player must accept.</p>
+        <div className="trade-form">
+          <label>Trade partner<select value={tradeTargetId} onChange={e=>{setTradeTargetId(e.target.value);setTradeTakePropertyId("");}}><option value="">Choose a player</option>{players.filter(p=>p.userId!==me?.userId&&!p.bankrupt&&!p.isAI).map(p=><option key={p.userId} value={p.userId}>{p.name}</option>)}</select></label>
+          <label>Your property<select value={tradeGivePropertyId} onChange={e=>setTradeGivePropertyId(e.target.value)}><option value="">No property</option>{room.state.tiles.filter(t=>t.ownerId===me?.userId&&t.type==="property").map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+          <label>Partner property<select value={tradeTakePropertyId} onChange={e=>setTradeTakePropertyId(e.target.value)}><option value="">No property</option>{room.state.tiles.filter(t=>t.ownerId===tradeTargetId&&t.type==="property").map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+          <label>CE you offer<input type="number" min="0" max={me?.cash||0} value={tradeGiveCash} onChange={e=>setTradeGiveCash(e.target.value)}/></label>
+          <label>CE you request<input type="number" min="0" max={players.find(p=>p.userId===tradeTargetId)?.cash||0} value={tradeTakeCash} onChange={e=>setTradeTakeCash(e.target.value)}/></label>
+          <button className="secondary" disabled={busy||!tradeTargetId||(!tradeGivePropertyId&&!tradeTakePropertyId&&Number(tradeGiveCash)<=0&&Number(tradeTakeCash)<=0)} onClick={()=>game("trade",{toUserId:tradeTargetId,giveProperties:tradeGivePropertyId?[tradeGivePropertyId]:[],takeProperties:tradeTakePropertyId?[tradeTakePropertyId]:[],giveCash:Number(tradeGiveCash)||0,takeCash:Number(tradeTakeCash)||0})}>Send trade offer</button>
+        </div>
+        {room.state.trades?.filter(t=>t.toUserId===me?.userId&&t.status==="pending").map(t=>{const sender=players.find(p=>p.userId===t.fromUserId);return <div className="player-row trade-offer" key={t.id}><div className="player-info"><b>{sender?.name||"Player"} sent an offer</b><small>Offers ₹{money(t.giveCash)} + {t.giveProperties.length} property · Requests ₹{money(t.takeCash)} + {t.takeProperties.length} property</small></div><button className="secondary" disabled={busy} onClick={()=>respondTrade(t.id,true)}>Accept</button><button className="danger" disabled={busy} onClick={()=>respondTrade(t.id,false)}>Decline</button></div>;})}</div>
       </section>
       <section className="panel asset-strip"><div><p className="eyebrow">PROPERTY PORTFOLIO</p><h3>City assets across the board</h3></div><div className="asset-list">{owned.length ? owned.map(t => <span key={t.id}>{t.name}<b>₹{money(t.price)}</b></span>) : <p className="muted">No cities purchased yet. Roll the dice and claim your first property.</p>}</div></section>
     </>}
