@@ -64,6 +64,7 @@ export default function App() {
     if (!room?._id || !token) return;
     const socket = io(SOCKET_URL, { auth: { token } });
     socketRef.current = socket;
+    let chatInitialized = false;
     socket.on("connect", () => socket.emit("room:join", { roomId: room._id }));
     socket.on("room:branch", (nextRoom) => { setRoom(nextRoom); setChatMessages(nextRoom.chat || []); });
     socket.on("room:state", (latest) => {
