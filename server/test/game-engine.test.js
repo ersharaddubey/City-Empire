@@ -344,6 +344,8 @@ test("unpaid business maintenance becomes a debt that must be resolved", () => {
   assert.equal(player.cash, 0);
   assert.equal(player.pendingDebt.amount, 100);
   assert.equal(player.pendingDebt.reason, "maintenance");
+  state.players[1].hasRolled = true;
+  finishTurn(state, state.players[1].userId);
   assert.throws(() => roll(state, player.userId, [1, 2]), /outstanding debt/);
 });
 
