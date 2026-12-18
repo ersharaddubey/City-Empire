@@ -61,6 +61,11 @@ export default function App() {
   }, [token, user?.id]);
 
   useEffect(() => {
+    setChatMessages(room?.chat || []);
+    setChatReactions([]);
+  }, [room?._id]);
+
+  useEffect(() => {
     if (!room?._id || !token) return;
     const socket = io(SOCKET_URL, { auth: { token } });
     socketRef.current = socket;
@@ -87,7 +92,8 @@ export default function App() {
   function sendChat(e) {
     e.preventDefault();
     const message = chatInput.trim();
-    if (!message || !socketRef.current?.connected || !room?._id) return;
+    if (!message || !room?._id) return;
+    if (!socketRef.current?.connected) { setNotice("Live chat is reconnecting. Try again in a moment."); return; }
     socketRef.current.emit("room:chat", { roomId: room._id, message });
     setChatInput("");
   }
