@@ -138,10 +138,11 @@ export function declareBankruptcy(s,userId) {
  const creditor=debt.creditorId?playerOf(s,debt.creditorId):null;
  for(const tile of s.tiles.filter(t=>t.ownerId===p.userId)){
    if(creditor){tile.ownerId=creditor.userId;if(!creditor.properties.includes(tile.id))creditor.properties.push(tile.id);}
-   else tile.ownerId=null;
-   tile.level=0;tile.mortgaged=false;
+   else {tile.ownerId=null;tile.level=0;tile.mortgaged=false;}
  }
- if(creditor){creditor.cash+=p.cash;creditor.loans+=(p.loans||0);creditor.businesses.push(...(p.businesses||[]));}
+ if(creditor){creditor.cash+=p.cash;creditor.businesses.push(...(p.businesses||[]));}
+ s.trades=(s.trades||[]).filter(t=>String(t.fromUserId)!==p.userId&&String(t.toUserId)!==p.userId);
+ if(s.pendingAuction){s.pendingAuction.bids=(s.pendingAuction.bids||[]).filter(b=>String(b.userId)!==p.userId);if(String(s.pendingAuction.highestBidder)===p.userId){const best=s.pendingAuction.bids.reduce((top,bid)=>bid.amount>(top?.amount||0)?bid:top,null);s.pendingAuction.highestBid=best?.amount||0;s.pendingAuction.highestBidder=best?.userId||null;}}
  p.cash=0;p.loans=0;p.properties=[];p.businesses=[];p.mortgage=[];p.cards=[];p.pendingDebt=null;p.bankrupt=true;
  log(s,{type:"bankruptcy",userId:p.userId,creditorId:creditor?.userId||null});
  const alive=s.players.filter(x=>!x.bankrupt);
