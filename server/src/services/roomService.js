@@ -102,7 +102,7 @@ export async function saveRoom(room, action) {
   const result = await Room.updateOne(
     { _id: room._id, version: expectedVersion },
     {
-      $set: { state: room.state, version: nextVersion, lastActivityAt: now, expiresAt: nextExpiry },
+      $set: { state: room.state, status: room.state.phase === "finished" ? "finished" : "active", version: nextVersion, lastActivityAt: now, expiresAt: nextExpiry },
       $push: { history: { $each: [historyEntry], $slice: -200 } }
     }
   );
