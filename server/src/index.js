@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import express from "express";
 import http from "node:http";
 import cors from "cors";
@@ -78,12 +79,12 @@ io.on("connection", socket => {
     try {
       const now = Date.now();
       if (socket.lastChatAt && now - socket.lastChatAt < 800) return socket.emit("game:error", { message: "Please slow down before sending another message." });
-      const text = String(message || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+      const text = String(message || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
       if (!text || text.length > 280) return socket.emit("game:error", { message: "Chat messages must be between 1 and 280 characters." });
       const room = await Room.findById(roomId);
       if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active")) return socket.emit("game:error", { message: "Not an active room member." });
       const user = await User.findById(socket.user.sub).select("username");
-      const entry = { id: crypto.randomUUID(), userId: socket.user.sub, username: user?.username || "Player", message: text, createdAt: new Date() };
+      const entry = { id: randomUUID(), userId: socket.user.sub, username: user?.username || "Player", message: text, createdAt: new Date() };
       room.chat = room.chat || [];
       room.chat.push(entry);
       if (room.chat.length > 100) room.chat = room.chat.slice(-100);
