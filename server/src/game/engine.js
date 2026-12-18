@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { BOARDS } from "./boards.js";
 import { drawCard } from "./cards.js";
 
