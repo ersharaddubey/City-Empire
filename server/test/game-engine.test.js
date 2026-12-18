@@ -333,3 +333,16 @@ test("net worth subtracts unpaid debt as well as outstanding loans", () => {
   player.pendingDebt = { amount: 250, creditorId: null, reason: "loan_interest" };
   assert.equal(score(player, state.tiles), player.cash - 1250);
 });
+
+test("unpaid business maintenance becomes a debt that must be resolved", () => {
+  const state = setup();
+  const player = state.players[0];
+  player.cash = 100;
+  player.businesses = [{ tileId: "business-1", level: 2, maintenance: 200 }];
+  player.hasRolled = true;
+  finishTurn(state, player.userId);
+  assert.equal(player.cash, 0);
+  assert.equal(player.pendingDebt.amount, 100);
+  assert.equal(player.pendingDebt.reason, "maintenance");
+  assert.throws(() => roll(state, player.userId, [1, 2]), /outstanding debt/);
+});
