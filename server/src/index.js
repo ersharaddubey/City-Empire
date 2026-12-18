@@ -102,7 +102,7 @@ io.on("connection", socket => {
       const room = await Room.findById(roomId);
       if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active")) return;
       const user = await User.findById(socket.user.sub).select("username");
-      io.to(String(roomId)).emit("room:reaction", { userId: socket.user.sub, username: user?.username || "Player", reaction, createdAt: new Date() });
+      socket.lastReactionAt = now;\n      io.to(String(roomId)).emit("room:reaction", { userId: socket.user.sub, username: user?.username || "Player", reaction, createdAt: new Date() });
     } catch (err) { socket.emit("game:error", { message: err.message }); }
   });
 });
