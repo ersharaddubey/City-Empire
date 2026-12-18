@@ -10,6 +10,7 @@ import authRoutes from "./routes/auth.js";
 import roomRoutes from "./routes/rooms.js";
 import gameRoutes from "./routes/game.js";
 import Room from "./models/Room.js";
+import User from "./models/User.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -61,7 +62,8 @@ io.use((socket, next) => {
     next();
   } catch { next(new Error("Invalid token")); }
 });
-io.on("connection", socket => socket.on("room:join", async ({ roomId } = {}) => {
+io.on("connection", socket => {
+  socket.on("room:join", async ({ roomId } = {}) => {
   try {
     const room = await Room.findById(roomId);
     if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active"))
@@ -70,7 +72,40 @@ io.on("connection", socket => socket.on("room:join", async ({ roomId } = {}) => 
     socket.join("user:" + String(socket.user.sub));
     socket.emit("room:state", room);
   } catch (err) { socket.emit("game:error", { message: err.message }); }
-}));
+  });
+
+  socket.on("room:chat", async ({ roomId, message } = {}) => {
+    try {
+      const now = Date.now();
+      if (socket.lastChatAt && now - socket.lastChatAt < 800) return socket.emit("game:error", { message: "Please slow down before sending another message." });
+      const text = String(message || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+      if (!text || text.length > 280) return socket.emit("game:error", { message: "Chat messages must be between 1 and 280 characters." });
+      const room = await Room.findById(roomId);
+      if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active")) return socket.emit("game:error", { message: "Not an active room member." });
+      const user = await User.findById(socket.user.sub).select("username");
+      const entry = { id: crypto.randomUUID(), userId: socket.user.sub, username: user?.username || "Player", message: text, createdAt: new Date() };
+      room.chat = room.chat || [];
+      room.chat.push(entry);
+      if (room.chat.length > 100) room.chat = room.chat.slice(-100);
+      room.lastActivityAt = new Date();
+      room.expiresAt = new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
+      await room.save();
+      socket.lastChatAt = now;
+      io.to(String(roomId)).emit("room:chat", entry);
+    } catch (err) { socket.emit("game:error", { message: err.message }); }
+  });
+
+  socket.on("room:reaction", async ({ roomId, reaction } = {}) => {
+    try {
+      const allowed = ["👏", "🔥", "🎲", "💰", "😮", "👍"];
+      if (!allowed.includes(reaction)) return;
+      const room = await Room.findById(roomId);
+      if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active")) return;
+      const user = await User.findById(socket.user.sub).select("username");
+      io.to(String(roomId)).emit("room:reaction", { userId: socket.user.sub, username: user?.username || "Player", reaction, createdAt: new Date() });
+    } catch (err) { socket.emit("game:error", { message: err.message }); }
+  });
+});
 
 await connectDB();
 server.listen(Number(process.env.PORT || 5000), () => console.log("City Empire API ready"));
