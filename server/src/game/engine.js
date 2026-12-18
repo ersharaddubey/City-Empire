@@ -217,7 +217,7 @@ function chargeRoundInterest(s) {
   const interest=Math.ceil(player.loans*rate);
   const paid=Math.min(player.cash,interest);
   player.cash-=paid;s.bank+=paid;
-  if(paid<interest)player.pendingDebt={amount:interest-paid,creditorId:null,reason:"loan_interest"};
+  if(paid<interest){const outstanding=interest-paid;player.pendingDebt=player.pendingDebt?{...player.pendingDebt,amount:player.pendingDebt.amount+outstanding}:{amount:outstanding,creditorId:null,reason:"loan_interest"};}
   log(s,{type:"loan_interest",userId:player.userId,amount:interest,paid,outstanding:interest-paid});
  }
  s.lastInterestRound=s.round;
@@ -226,8 +226,10 @@ function chargeRoundInterest(s) {
 export function finishTurn(s,userId) {
  if(s.phase!=="playing")throw Error("The match has not started");
  const p=currentPlayer(s,userId);if(p.pendingDebt)throw Error("Settle your outstanding debt or declare bankruptcy before ending your turn");if(!p.hasRolled)throw Error("Roll the dice before ending your turn");
- p.businesses.forEach(b=>{const fee=Math.min(p.cash,b.maintenance||0);p.cash-=fee;s.bank+=fee;});
- if(p.cash<0)p.cash=0;
+ const maintenanceDue=p.businesses.reduce((sum,b)=>sum+(b.maintenance||0),0);
+ const maintenancePaid=Math.min(p.cash,maintenanceDue);
+ p.cash-=maintenancePaid;s.bank+=maintenancePaid;
+ if(maintenancePaid<maintenanceDue){const outstanding=maintenanceDue-maintenancePaid;p.pendingDebt=p.pendingDebt?{...p.pendingDebt,amount:p.pendingDebt.amount+outstanding}:{amount:outstanding,creditorId:null,reason:"maintenance"};}
  p.hasRolled=false;const alive=s.players.filter(x=>!x.bankrupt);
  if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
  else if (p.extraTurn) { p.extraTurn = false; log(s,{type:"extra_turn",userId:p.userId}); }
