@@ -55,6 +55,8 @@ export async function joinRoom(roomCode, user) {
   if (room.state.players.length >= 2) room.state.phase = "playing";
   room.status = "active";
   room.lastActivityAt = new Date(); room.expiresAt = expires(); room.version++;
+  // `state` is Mixed: tell Mongoose to persist nested player/phase mutations.
+  room.markModified("state");
   await room.save();
   return room;
 }
@@ -76,6 +78,8 @@ export async function quitAndClone(id, userId) {
       for (const member of survivors) { member.status = "left"; removePlayer(parent.state, String(member.userId)); }
       removePlayer(childState, String(userId));
       parent.status = parent.state.phase === "finished" ? "finished" : "active";
+      // `state` is Mixed; persist the parent branch's nested player/tile changes.
+      parent.markModified("state");
       await parent.save({ session });
       child = new Room({
         roomCode: code(), matchId: parent.matchId, board: parent.board, mode: parent.mode, matchLength: parent.matchLength, status: childState.phase === "finished" ? "finished" : "active",
