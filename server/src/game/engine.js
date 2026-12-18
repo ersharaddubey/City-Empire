@@ -27,7 +27,7 @@ export const newGameState = (board, members, matchLength = "classic") => ({
   maxRounds: ({ quick: 10, classic: 25, empire: 50 })[matchLength] || 25,
   interestRate: 0.05, lastInterestRound: 1,
   turnIndex: 0, round: 1, bank: 1000000, lastDice: null, phase: members.length >= 2 ? "playing" : "waiting",
-  players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false, inJail: false, jailTurns: 0, loans: 0, mortgage: [], pendingDebt: null, extraTurnUsed: false })),
+  players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, rating: Number(m.rating) || 1000, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false, inJail: false, jailTurns: 0, loans: 0, mortgage: [], pendingDebt: null, extraTurnUsed: false })),
   tiles: BOARDS[board].map(t => ({ ...t })), log: [], winnerId: null, pendingAuction: null, trades: []
 });
 export const rollDice = () => [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
