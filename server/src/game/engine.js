@@ -53,7 +53,7 @@ function resolveLanding(s, p, tile, dice) {
     if (p.cards.length < 3) { p.cards.push(card); event.card = card; }
     else event.cardDiscarded = card.name;
   }
-  if (tile.type === "start") { p.cash += 200; s.bank -= 200; event.startBonus = 200; }
+  if (tile.type === "start") event.landedOnStart = true;
   if (tile.type === "goToJail") { p.position = 10; p.inJail = true; p.jailTurns = 0; event.sentToJail = true; }
   if (tile.type === "investment") { p.cash += 500; s.bank -= 500; event.investment = 500; }
   if (tile.type === "business") event.businessOpportunity = true;
