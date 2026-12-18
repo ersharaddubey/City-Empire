@@ -369,3 +369,15 @@ test("extra-turn cards cannot create an endless consecutive-turn loop", async ()
   assert.equal(player.extraTurnUsed, false);
   assert.equal(player.extraTurn, false);
 });
+
+test("landing exactly on START awards one 200 CE bonus, not two", () => {
+  const state = setup();
+  const player = state.players[0];
+  player.position = 38;
+  const before = player.cash;
+  const event = roll(state, player.userId, [1, 1]);
+  assert.equal(player.position, 0);
+  assert.equal(player.cash, before + 200);
+  assert.equal(event.startBonus, 200);
+  assert.equal(event.landedOnStart, true);
+});
