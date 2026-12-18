@@ -46,12 +46,14 @@ export default function App() {
     if (!room?._id || !token) return;
     const socket = io(SOCKET_URL, { auth: { token } });
     socket.on("connect", () => socket.emit("room:join", { roomId: room._id }));
+    socket.on("room:branch", (nextRoom) => setRoom(nextRoom));
     socket.on("room:state", (latest) => {
       if (String(latest?._id) === String(room._id)) setRoom(latest);
     });
     socket.on("game:error", (error) => setNotice(error?.message || "Live connection error"));
     return () => {
       socket.off("room:state");
+      socket.off("room:branch");
       socket.off("game:error");
       socket.disconnect();
     };
