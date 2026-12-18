@@ -6,7 +6,22 @@ import { saveRoom } from "../services/roomService.js";
 import { runAiTurn } from "../game/ai.js";
 const r=Router();r.use(auth);
 async function load(req){const room=await Room.findById(req.params.id);if(!room)throw Error("Room not found");if(!room.members.some(m=>String(m.userId)===String(req.user._id)&&m.status==="active"))throw Error("Active room membership required");return room;}
-const run=(fn,name)=>(async(req,res,next)=>{try{const room=await load(req);const result=fn(room.state,String(req.user._id),req.body);const aiEvents=[];if(name==="end-turn"){for(let i=0;i<8&&room.state.phase==="playing"&&room.state.players[room.state.turnIndex]?.isAI;i++){const bot=room.state.players[room.state.turnIndex];aiEvents.push(...runAiTurn(room.state,bot.userId,bot.aiDifficulty));}}await saveRoom(room,name);req.app.get("io")?.to(String(room._id)).emit("room:state",room);res.json({room,result,aiEvents});}catch(e){next(e);}});
+const run=(fn,name)=>(async(req,res,next)=>{try{
+ const room=await load(req);
+ const actionId=String(req.get("Idempotency-Key")||"").trim();
+ if(actionId.length>128)throw Error("Invalid action id");
+ room.state.actionReceipts=room.state.actionReceipts||[];
+ if(actionId&&room.state.actionReceipts.some(receipt=>receipt.id===actionId)){
+  return res.json({room,result:{duplicate:true},aiEvents:[]});
+ }
+ const result=fn(room.state,String(req.user._id),req.body);
+ const aiEvents=[];
+ if(name==="end-turn"){for(let i=0;i<8&&room.state.phase==="playing"&&room.state.players[room.state.turnIndex]?.isAI;i++){const bot=room.state.players[room.state.turnIndex];aiEvents.push(...runAiTurn(room.state,bot.userId,bot.aiDifficulty));}}
+ if(actionId){room.state.actionReceipts.push({id:actionId,action:name,at:new Date().toISOString()});if(room.state.actionReceipts.length>100)room.state.actionReceipts=room.state.actionReceipts.slice(-100);}
+ await saveRoom(room,name);
+ req.app.get("io")?.to(String(room._id)).emit("room:state",room);
+ res.json({room,result,aiEvents});
+ }catch(e){next(e);}});
 r.post("/:id/roll",run((s,u)=>roll(s,u),"roll"));
 r.post("/:id/purchase",run((s,u,b)=>buy(s,u,b.tileId),"purchase"));
 r.post("/:id/business",run((s,u,b)=>build(s,u,b.tileId,b.businessType),"business"));
