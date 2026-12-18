@@ -8,6 +8,7 @@ r.post("/:id/quit",async(req,res,next)=>{try{const p=await Room.findById(req.par
 r.post("/:id/ai-fill",async(req,res,next)=>{try{
  const room=await Room.findById(req.params.id);
  if(!room)return res.status(404).json({message:"Room not found"});
+ if(room.state.phase==="finished")return res.status(409).json({message:"This match has already finished"});
  if(!room.members.some(m=>String(m.userId)===String(req.user._id)&&m.status==="active"&&m.kind==="human"))return res.status(403).json({message:"Active human room membership required"});
  const difficulty=["easy","medium","hard"].includes(req.body.difficulty)?req.body.difficulty:"medium";
  const requested=Math.max(1,Math.min(3,Number(req.body.count)||1));
