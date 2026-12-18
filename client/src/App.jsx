@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { io } from "socket.io-client";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 const money = (n = 0) => new Intl.NumberFormat("en-IN").format(n);
@@ -42,10 +43,17 @@ export default function App() {
 
   useEffect(() => {
     if (!room?._id || !token) return;
-    const timer = window.setInterval(() => {
-      api("/rooms/" + room._id).then((latest) => setRoom(latest)).catch(() => {});
-    }, 2500);
-    return () => window.clearInterval(timer);
+    const socket = io(API.replace(/\/api\/?$/, ""), { auth: { token } });
+    const join = () => socket.emit("room:join", { roomId: room._id });
+    socket.on("connect", join);
+    socket.on("room:state", latest => {
+      if (String(latest?._id) === String(room._id)) setRoom(latest);
+    });
+    socket.on("game:error", error => setNotice(error?.message || "Live game connection error"));
+    return () => {
+      socket.off("connect", join);
+      socket.disconnect();
+    };
   }, [room?._id, token]);
 
   async function run(fn, success) {
