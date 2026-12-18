@@ -135,10 +135,11 @@ export default function App() {
   async function copyRoomCode() {
     if (!room?.roomCode) return;
     try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(room.roomCode);
       setNotice("Room code copied: " + room.roomCode);
     } catch {
-      setNotice("Room code: " + room.roomCode + " (select and copy it)");
+      window.prompt("Copy this City Empire room code:", room.roomCode);
     }
   }
 
@@ -147,14 +148,18 @@ export default function App() {
     const inviteUrl = new URL(window.location.href);
     inviteUrl.searchParams.set("room", room.roomCode);
     const shareData = { title: "Join my City Empire game", text: "Join my City Empire table with room code " + room.roomCode, url: inviteUrl.toString() };
+    const inviteMessage = shareData.text + "\n" + shareData.url;
     try {
-      if (navigator.share) await navigator.share(shareData);
-      else {
-        await navigator.clipboard.writeText(shareData.text + "\\n" + shareData.url);
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(inviteMessage);
         setNotice("Invite link copied. Send it to your friends.");
+      } else {
+        window.prompt("Copy this City Empire invite:", inviteMessage);
       }
     } catch (error) {
-      if (error?.name !== "AbortError") setNotice("Share unavailable. Use Copy code instead.");
+      if (error?.name !== "AbortError") window.prompt("Copy this City Empire invite:", inviteMessage);
     }
   }
   async function game(action, body = {}) {
