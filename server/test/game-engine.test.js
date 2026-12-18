@@ -346,3 +346,24 @@ test("unpaid business maintenance becomes a debt that must be resolved", () => {
   assert.equal(player.pendingDebt.reason, "maintenance");
   assert.throws(() => roll(state, player.userId, [1, 2]), /outstanding debt/);
 });
+
+test("extra-turn cards cannot create an endless consecutive-turn loop", async () => {
+  const state = setup();
+  const player = state.players[0];
+  player.cards.push(
+    { id: "extra-one", name: "Extra One", effect: "extra", value: 1 },
+    { id: "extra-two", name: "Extra Two", effect: "extra", value: 1 }
+  );
+  const { playCard } = await import("../src/game/engine.js");
+  playCard(state, player.userId, "extra-one");
+  roll(state, player.userId, [1, 2]);
+  finishTurn(state, player.userId);
+  assert.equal(state.turnIndex, 0);
+  assert.equal(player.extraTurnUsed, true);
+  playCard(state, player.userId, "extra-two");
+  roll(state, player.userId, [1, 2]);
+  finishTurn(state, player.userId);
+  assert.equal(state.turnIndex, 1);
+  assert.equal(player.extraTurnUsed, false);
+  assert.equal(player.extraTurn, false);
+});
