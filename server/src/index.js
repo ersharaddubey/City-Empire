@@ -54,6 +54,7 @@ app.use((err, req, res, next) => {
 });
 
 const io = new Server(server, { cors: corsOptions });
+app.set("io", io);
 io.use((socket, next) => {
   try {
     socket.user = jwt.verify(socket.handshake.auth?.token, process.env.JWT_SECRET);
