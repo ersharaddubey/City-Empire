@@ -69,6 +69,7 @@ function applyCard(s, p, c) {
   else if (c.effect === "repair") { const fee = p.businesses.reduce((n,b) => n + b.level * 100, 0); pay(s,p,null,Math.min(p.cash,fee)); }
 }
 export function roll(s, userId, dice = rollDice()) {
+  if (s.phase !== "playing") throw Error("Waiting for another player to join");
   const p = currentPlayer(s, userId);
   if (p.hasRolled) throw Error("You have already rolled this turn");
   if (p.inJail) {
@@ -196,6 +197,7 @@ export function playCard(s,userId,cardId) {
  const [c]=p.cards.splice(i,1);applyCard(s,p,c);log(s,{type:"card",userId:p.userId,card:c.name});return s;
 }
 export function finishTurn(s,userId) {
+ if(s.phase!=="playing")throw Error("The match has not started");
  const p=currentPlayer(s,userId);if(p.pendingDebt)throw Error("Settle your outstanding debt or declare bankruptcy before ending your turn");if(!p.hasRolled)throw Error("Roll the dice before ending your turn");
  p.businesses.forEach(b=>{const fee=Math.min(p.cash,b.maintenance||0);p.cash-=fee;s.bank+=fee;});
  if(p.cash<0)p.cash=0;
