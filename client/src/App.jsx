@@ -85,7 +85,7 @@ export default function App() {
     await run(async () => { const r = await api("/rooms/resume"); setRoom(r); setSelected(null); }, "Saved game loaded.");
   }
   async function game(action, body = {}) {
-    await run(async () => { const data = await api("/game/" + room._id + "/" + action, { method: "POST", body: JSON.stringify(body) }); setRoom(data.room); if (action === "roll") setNotice("Dice: " + data.result.dice.join(" + ") + " · " + data.result.tile); setSelected(null); });
+    await run(async () => { const data = await api("/game/" + room._id + "/" + action, { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": crypto.randomUUID() } }); setRoom(data.room); if (data.result?.duplicate) setNotice("This action was already applied."); else if (action === "roll" && data.result?.dice) setNotice("Dice: " + data.result.dice.join(" + ") + " · " + data.result.tile); setSelected(null); });
   }
   async function quit() {
     await run(async () => { const d = await api("/rooms/" + room._id + "/quit", { method: "POST", body: "{}" }); setRoom(d.childRoom || null); }, "Room branch updated.");
