@@ -13,6 +13,7 @@ A multiplayer property-trading strategy board game for Android and web, built wi
 - Quick (10-round), Classic (25-round) and Empire (50-round) match formats with net-worth standings.
 - Global ELO-style leaderboard with completed matches and wins recorded for human players.
 - Persisted multiplayer room chat with emoji reactions.
+- Recent match history and achievement badges for match milestones.
 - Server-authoritative multiplayer state.
 - Explicit quit creates an independent child room for the remaining players. The quitter's parent room is preserved. Branches never merge; each player resumes their latest active branch.
 - Rooms expire after 30 days without valid gameplay activity.
