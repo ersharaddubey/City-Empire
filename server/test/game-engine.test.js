@@ -116,15 +116,22 @@ test("development requires ownership of the complete colour group", () => {
   assert.equal(player.cash, before - Math.round(group[0].price * 0.5));
 });
 
-test("action cards are applied once when played, not when drawn", async () => {
+test("drawn action cards wait in hand and are applied only once when played", async () => {
   const state = setup();
   const player = state.players[0];
-  player.cards.push({ id: "grant-1", name: "Government Grant", effect: "cash", value: 1000 });
-  const before = player.cash;
-  assert.equal(player.cash, before);
+  const originalRandom = Math.random;
+  try {
+    Math.random = () => 0;
+    roll(state, player.userId, [1, 1]);
+  } finally {
+    Math.random = originalRandom;
+  }
+  assert.equal(player.cards.length, 1);
+  assert.equal(player.rentBonus, undefined);
+  const card = player.cards[0];
   const { playCard } = await import("../src/game/engine.js");
-  playCard(state, player.userId, "grant-1");
-  assert.equal(player.cash, before + 1000);
+  playCard(state, player.userId, card.id);
+  assert.equal(player.rentBonus, 2);
   assert.equal(player.cards.length, 0);
 });
 
