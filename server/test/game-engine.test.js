@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score, settleDebt, declareBankruptcy } from "../src/game/engine.js";
+import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score, settleDebt, declareBankruptcy, finishTurn } from "../src/game/engine.js";
 
 const setup = () => {
   const members = [
@@ -188,4 +188,28 @@ test("bankruptcy transfers owned assets to the creditor and ends the debtor's pl
   assert.equal(asset.ownerId, creditor.userId);
   assert.ok(creditor.properties.includes(asset.id));
   assert.equal(state.turnIndex, 1);
+});
+
+test("Quick match ends after ten completed rounds and ranks by net worth", () => {
+  const state = newGameState("india", [
+    { userId: "player-a", displayName: "A", seat: 0 },
+    { userId: "player-b", displayName: "B", seat: 1 }
+  ], "quick");
+  state.round = 10;
+  state.turnIndex = 1;
+  state.players[0].cash = 18000;
+  state.players[1].cash = 15000;
+  state.players[1].hasRolled = true;
+  finishTurn(state, "player-b");
+  assert.equal(state.phase, "finished");
+  assert.equal(state.winnerId, "player-a");
+  assert.equal(state.finalStandings[0].rank, 1);
+  assert.equal(state.finalStandings[0].netWorth, 18000);
+});
+
+test("Classic and Empire modes retain their configured round limits", () => {
+  const classic = newGameState("india", [{userId:"a",displayName:"A",seat:0}], "classic");
+  const empire = newGameState("world", [{userId:"b",displayName:"B",seat:0}], "empire");
+  assert.equal(classic.maxRounds, 25);
+  assert.equal(empire.maxRounds, 50);
 });
