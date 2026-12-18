@@ -196,7 +196,6 @@ export function finishTurn(s,userId) {
  const p=currentPlayer(s,userId);if(p.pendingDebt)throw Error("Settle your outstanding debt or declare bankruptcy before ending your turn");if(!p.hasRolled)throw Error("Roll the dice before ending your turn");
  p.businesses.forEach(b=>{const fee=Math.min(p.cash,b.maintenance||0);p.cash-=fee;s.bank+=fee;});
  if(p.cash<0)p.cash=0;
- if(p.cash===0&&p.loans>0){p.bankrupt=true;p.properties.forEach(id=>{const t=s.tiles.find(x=>x.id===id);if(t){t.ownerId=null;t.level=0;t.mortgaged=false;}});p.properties=[];p.businesses=[];}
  p.hasRolled=false;const alive=s.players.filter(x=>!x.bankrupt);
  if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
  else if (p.extraTurn) { p.extraTurn = false; log(s,{type:"extra_turn",userId:p.userId}); }
