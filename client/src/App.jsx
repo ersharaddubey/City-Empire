@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { io } from "socket.io-client";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
+const SOCKET_URL = API.replace(/\\/api\\/?$/, "");
 const money = (n = 0) => new Intl.NumberFormat("en-IN").format(n);
 const tilePosition = (i) => {
   if (i === 0) return [11, 11];
@@ -42,10 +44,17 @@ export default function App() {
 
   useEffect(() => {
     if (!room?._id || !token) return;
-    const timer = window.setInterval(() => {
-      api("/rooms/" + room._id).then((latest) => setRoom(latest)).catch(() => {});
-    }, 2500);
-    return () => window.clearInterval(timer);
+    const socket = io(SOCKET_URL, { auth: { token } });
+    socket.on("connect", () => socket.emit("room:join", { roomId: room._id }));
+    socket.on("room:state", (latest) => {
+      if (String(latest?._id) === String(room._id)) setRoom(latest);
+    });
+    socket.on("game:error", (error) => setNotice(error?.message || "Live connection error"));
+    return () => {
+      socket.off("room:state");
+      socket.off("game:error");
+      socket.disconnect();
+    };
   }, [room?._id, token]);
 
   async function run(fn, success) {
