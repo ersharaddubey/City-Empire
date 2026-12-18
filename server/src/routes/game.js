@@ -3,9 +3,10 @@ import { auth } from "../middleware/auth.js";
 import Room from "../models/Room.js";
 import { roll,buy,build,playCard,finishTurn,score,mortgage,redeemMortgage,takeLoan,repayLoan,startAuction,bidAuction,closeAuction,proposeTrade,respondTrade } from "../game/engine.js";
 import { saveRoom } from "../services/roomService.js";
+import { runAiTurn } from "../game/ai.js";
 const r=Router();r.use(auth);
 async function load(req){const room=await Room.findById(req.params.id);if(!room)throw Error("Room not found");if(!room.members.some(m=>String(m.userId)===String(req.user._id)&&m.status==="active"))throw Error("Active room membership required");return room;}
-const run=(fn,name)=>(async(req,res,next)=>{try{const room=await load(req);const result=fn(room.state,String(req.user._id),req.body);await saveRoom(room,name);req.app.get("io")?.to(String(room._id)).emit("room:state",room);res.json({room,result});}catch(e){next(e);}});
+const run=(fn,name)=>(async(req,res,next)=>{try{const room=await load(req);const result=fn(room.state,String(req.user._id),req.body);const aiEvents=[];if(name==="end-turn"){for(let i=0;i<8&&room.state.phase==="playing"&&room.state.players[room.state.turnIndex]?.isAI;i++){const bot=room.state.players[room.state.turnIndex];aiEvents.push(...runAiTurn(room.state,bot.userId,bot.aiDifficulty));}}await saveRoom(room,name);req.app.get("io")?.to(String(room._id)).emit("room:state",room);res.json({room,result,aiEvents});}catch(e){next(e);}});
 r.post("/:id/roll",run((s,u)=>roll(s,u),"roll"));
 r.post("/:id/purchase",run((s,u,b)=>buy(s,u,b.tileId),"purchase"));
 r.post("/:id/business",run((s,u,b)=>build(s,u,b.tileId,b.businessType),"business"));
