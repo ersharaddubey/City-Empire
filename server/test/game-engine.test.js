@@ -292,3 +292,44 @@ test("trade offers reject negative cash and empty exchanges", () => {
   assert.throws(() => proposeTrade(state, "player-a", { toUserId: "player-b", giveCash: -100 }), /non-negative/);
   assert.throws(() => proposeTrade(state, "player-a", { toUserId: "player-b" }), /must include/);
 });
+
+test("bank charges five percent loan interest after each completed round", () => {
+  const state = setup();
+  const borrower = state.players[0];
+  const other = state.players[1];
+  borrower.loans = 1000;
+  borrower.cash = 1000;
+  other.hasRolled = true;
+  state.turnIndex = 1;
+  const bankBefore = state.bank;
+  finishTurn(state, other.userId);
+  assert.equal(state.round, 2);
+  assert.equal(borrower.cash, 950);
+  assert.equal(state.bank, bankBefore + 50);
+  assert.equal(state.lastInterestRound, 2);
+});
+
+test("unpaid loan interest blocks the next roll until resolved", () => {
+  const state = setup();
+  const borrower = state.players[0];
+  const other = state.players[1];
+  borrower.loans = 1000;
+  borrower.cash = 10;
+  other.hasRolled = true;
+  state.turnIndex = 1;
+  finishTurn(state, other.userId);
+  assert.equal(borrower.pendingDebt.amount, 40);
+  assert.throws(() => roll(state, borrower.userId, [1, 2]), /outstanding debt/);
+  takeLoan(state, borrower.userId, 1000);
+  settleDebt(state, borrower.userId);
+  assert.equal(borrower.pendingDebt, null);
+  assert.equal(borrower.cash, 970);
+});
+
+test("net worth subtracts unpaid debt as well as outstanding loans", () => {
+  const state = setup();
+  const player = state.players[0];
+  player.loans = 1000;
+  player.pendingDebt = { amount: 250, creditorId: null, reason: "loan_interest" };
+  assert.equal(score(player, state.tiles), player.cash - 1250);
+});
