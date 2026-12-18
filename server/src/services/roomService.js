@@ -117,6 +117,7 @@ export async function saveRoom(room, action) {
   }
 
   room.version = nextVersion;
+  room.status = room.state.phase === "finished" ? "finished" : "active";
   room.lastActivityAt = now;
   room.expiresAt = nextExpiry;
   if (Array.isArray(room.history)) {
