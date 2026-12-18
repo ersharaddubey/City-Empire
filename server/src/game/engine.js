@@ -72,6 +72,7 @@ function applyCard(s, p, c) {
 export function roll(s, userId, dice = rollDice()) {
   if (s.phase !== "playing") throw Error("Waiting for another player to join");
   const p = currentPlayer(s, userId);
+  if (p.pendingDebt) throw Error("Resolve your outstanding debt before rolling");
   if (p.hasRolled) throw Error("You have already rolled this turn");
   if (p.inJail) {
     if (p.jailFree) { p.jailFree = false; p.inJail = false; }
@@ -151,7 +152,7 @@ export function declareBankruptcy(s,userId) {
  log(s,{type:"bankruptcy",userId:p.userId,creditorId:creditor?.userId||null});
  const alive=s.players.filter(x=>!x.bankrupt);
  if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
- else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex)s.round++;s.turnIndex=next;}
+ else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex){s.round++;chargeRoundInterest(s);}s.turnIndex=next;}
  return s;
 }
 export function startAuction(s,userId,tileId) {
@@ -207,6 +208,20 @@ export function playCard(s,userId,cardId) {
  const p=currentPlayer(s,userId),i=p.cards.findIndex(c=>c.id===cardId);if(i<0)throw Error("Card not found");
  const [c]=p.cards.splice(i,1);applyCard(s,p,c);log(s,{type:"card",userId:p.userId,card:c.name});return s;
 }
+function chargeRoundInterest(s) {
+ if(s.lastInterestRound===s.round)return;
+ const rate=Number.isFinite(s.interestRate)?s.interestRate:0.05;
+ for(const player of s.players){
+  if(player.bankrupt||!player.loans)continue;
+  const interest=Math.ceil(player.loans*rate);
+  const paid=Math.min(player.cash,interest);
+  player.cash-=paid;s.bank+=paid;
+  if(paid<interest)player.pendingDebt={amount:interest-paid,creditorId:null,reason:"loan_interest"};
+  log(s,{type:"loan_interest",userId:player.userId,amount:interest,paid,outstanding:interest-paid});
+ }
+ s.lastInterestRound=s.round;
+}
+
 export function finishTurn(s,userId) {
  if(s.phase!=="playing")throw Error("The match has not started");
  const p=currentPlayer(s,userId);if(p.pendingDebt)throw Error("Settle your outstanding debt or declare bankruptcy before ending your turn");if(!p.hasRolled)throw Error("Roll the dice before ending your turn");
@@ -220,4 +235,4 @@ export function finishTurn(s,userId) {
  }
  log(s,{type:"turn_end",userId:p.userId,round:s.round});return s;
 }
-export const score=(p,tiles)=>p.cash-p.loans+p.properties.reduce((n,id)=>{const t=tiles.find(x=>x.id===id);return n+(t?.mortgaged?0:(t?.price||0)*(1+(t?.level||0)*.5));},0);
+export const score=(p,tiles)=>p.cash-p.loans-(p.pendingDebt?.amount||0)+p.properties.reduce((n,id)=>{const t=tiles.find(x=>x.id===id);return n+(t?.mortgaged?0:(t?.price||0)*(1+(t?.level||0)*.5));},0);
