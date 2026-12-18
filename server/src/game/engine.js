@@ -159,13 +159,15 @@ export function startAuction(s,userId,tileId) {
 export function bidAuction(s,userId,amount) {
  const p=playerOf(s,userId),a=s.pendingAuction;
  if(!p||p.bankrupt||!a) throw Error("No active auction");
- const n=Math.floor(amount);
- if(n<=a.highestBid||n>p.cash) throw Error("Bid must exceed the current bid and fit your cash balance");
+ if(s.round>=a.endsAfterRound) throw Error("This auction has closed for new bids");
+ const n=Math.floor(amount),discount=p.auctionBonus||0,payable=Math.ceil(n*(1-discount));
+ if(n<=a.highestBid||payable>p.cash) throw Error("Bid must exceed the current bid and fit your cash balance");
  a.highestBid=n;a.highestBidder=p.userId;a.bids.push({userId:p.userId,amount:n});log(s,{type:"auction_bid",userId:p.userId,amount:n});return s;
 }
 export function closeAuction(s,userId) {
  currentPlayer(s,userId);const a=s.pendingAuction;if(!a) throw Error("No active auction");
- if(a.highestBidder){const p=playerOf(s,a.highestBidder),t=s.tiles.find(x=>x.id===a.tileId);pay(s,p,null,a.highestBid);t.ownerId=p.userId;p.properties.push(t.id);}
+ if(s.round<a.endsAfterRound) throw Error("Auction is still open for bids");
+ if(a.highestBidder){const p=playerOf(s,a.highestBidder),t=s.tiles.find(x=>x.id===a.tileId);const payable=Math.ceil(a.highestBid*(1-(p.auctionBonus||0)));pay(s,p,null,payable);p.auctionBonus=0;t.ownerId=p.userId;p.properties.push(t.id);}
  log(s,{type:"auction_closed",tileId:a.tileId,winnerId:a.highestBidder,amount:a.highestBid});s.pendingAuction=null;return s;
 }
 export function proposeTrade(s,userId,offer) {
