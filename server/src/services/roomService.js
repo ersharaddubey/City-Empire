@@ -33,7 +33,7 @@ const removePlayer = (state, userId) => {
   }
 };
 export async function createRoom({ board, mode, matchLength = "classic", user }) {
-  const members = [{ userId: user._id, seat: 0, displayName: user.username, kind: "human" }];
+  const members = [{ userId: user._id, seat: 0, displayName: user.username, rating: user.rating, kind: "human" }];
   const room = new Room({ roomCode: code(), matchId: crypto.randomUUID(), board, mode, branchId: crypto.randomUUID(), members, matchLength, state: newGameState(board, members, matchLength), expiresAt: expires() });
   await room.save();
   return room;
@@ -51,7 +51,7 @@ export async function joinRoom(roomCode, user) {
   // Preserve the running match. A new/rejoining player is appended; existing balances,
   // ownership, turn and tile state are never reset by a room join.
   const statePlayer = room.state.players.find(p => String(p.userId) === String(user._id));
-  if (!statePlayer) room.state.players.push(newGameState(room.board, [{ userId: user._id, displayName: user.username || "Player", seat }], room.matchLength).players[0]);
+  if (!statePlayer) room.state.players.push(newGameState(room.board, [{ userId: user._id, displayName: user.username || "Player", rating: user.rating, seat }], room.matchLength).players[0]);
   if (room.state.players.length >= 2) room.state.phase = "playing";
   room.status = "active";
   room.lastActivityAt = new Date(); room.expiresAt = expires(); room.version++;
