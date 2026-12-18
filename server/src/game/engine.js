@@ -105,7 +105,7 @@ export function mortgage(s,userId,tileId) {
 export function redeemMortgage(s,userId,tileId) {
  const p=currentPlayer(s,userId),t=s.tiles.find(x=>x.id===tileId);
  if(!t||t.ownerId!==p.userId||!t.mortgaged) throw Error("Property is not mortgaged to you");
- const cost=Math.ceil(t.price*.55);pay(s,p,null,cost);t.mortgaged=false;p.mortgage=p.mortgage.filter(x=>x!==tileId);log(s,{type:"redeem",userId:p.userId,tileId,cost});return s;
+ const cost=Math.ceil(t.price*55/100);pay(s,p,null,cost);t.mortgaged=false;p.mortgage=p.mortgage.filter(x=>x!==tileId);log(s,{type:"redeem",userId:p.userId,tileId,cost});return s;
 }
 export function takeLoan(s,userId,amount) {
  const p=currentPlayer(s,userId),n=Math.floor(amount);
