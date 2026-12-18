@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score } from "../src/game/engine.js";
+import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score, settleDebt, declareBankruptcy } from "../src/game/engine.js";
 
 const setup = () => {
   const members = [
@@ -146,4 +146,46 @@ test("extra-turn card keeps the turn with the same player once", async () => {
   assert.equal(state.turnIndex, 0);
   assert.equal(player.extraTurn, false);
   assert.equal(player.hasRolled, false);
+});
+
+test("unpaid rent creates a debt that can be settled after borrowing", () => {
+  const state = setup();
+  const debtor = state.players[0];
+  const creditor = state.players[1];
+  const tile = state.tiles[2];
+  tile.type = "property";
+  tile.ownerId = creditor.userId;
+  tile.price = 3000;
+  tile.rent = 1200;
+  debtor.cash = 0;
+  const creditorBefore = creditor.cash;
+  roll(state, debtor.userId, [1, 1]);
+  assert.equal(debtor.pendingDebt.amount, 1200);
+  assert.throws(() => settleDebt(state, debtor.userId), /Not enough CE/);
+  takeLoan(state, debtor.userId, 2000);
+  settleDebt(state, debtor.userId);
+  assert.equal(debtor.pendingDebt, null);
+  assert.equal(creditor.cash, creditorBefore + 1200);
+  assert.equal(debtor.cash, 800);
+});
+
+test("bankruptcy transfers owned assets to the creditor and ends the debtor's play", () => {
+  const state = setup();
+  const debtor = state.players[0];
+  const creditor = state.players[1];
+  const tile = state.tiles[2];
+  tile.type = "property";
+  tile.ownerId = creditor.userId;
+  tile.price = 3000;
+  tile.rent = 1200;
+  debtor.cash = 0;
+  roll(state, debtor.userId, [1, 1]);
+  const asset = state.tiles.find(t => t.type === "property" && t.id !== tile.id);
+  asset.ownerId = debtor.userId;
+  debtor.properties.push(asset.id);
+  declareBankruptcy(state, debtor.userId);
+  assert.equal(debtor.bankrupt, true);
+  assert.equal(asset.ownerId, creditor.userId);
+  assert.ok(creditor.properties.includes(asset.id));
+  assert.equal(state.turnIndex, 1);
 });
