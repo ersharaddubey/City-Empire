@@ -43,7 +43,7 @@ export default function App() {
 
   useEffect(() => {
     if (!room?._id || !token) return;
-    const socket = io(API.replace(/\\/api\\/?$/, ""), { auth: { token } });
+    const socket = io(API.replace(/\/api\/?$/, ""), { auth: { token } });
     const join = () => socket.emit("room:join", { roomId: room._id });
     socket.on("connect", join);
     socket.on("room:state", latest => {
