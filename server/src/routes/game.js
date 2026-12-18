@@ -6,6 +6,17 @@ import { saveRoom } from "../services/roomService.js";
 import { runAiTurn } from "../game/ai.js";
 const r=Router();r.use(auth);
 async function load(req){const room=await Room.findById(req.params.id);if(!room)throw Error("Room not found");if(!room.members.some(m=>String(m.userId)===String(req.user._id)&&m.status==="active"))throw Error("Active room membership required");return room;}
+function actionReceipt(room,req){
+ const id=String(req.get("Idempotency-Key")||"").trim();
+ if(id.length>128)throw Error("Invalid action id");
+ room.state.actionReceipts=room.state.actionReceipts||[];
+ return {id,duplicate:Boolean(id&&room.state.actionReceipts.some(receipt=>receipt.id===id))};
+}
+function recordActionReceipt(room,id,action){
+ if(!id)return;
+ room.state.actionReceipts.push({id,action,at:new Date().toISOString()});
+ if(room.state.actionReceipts.length>100)room.state.actionReceipts=room.state.actionReceipts.slice(-100);
+}
 const run=(fn,name)=>(async(req,res,next)=>{try{
  const room=await load(req);
  const actionId=String(req.get("Idempotency-Key")||"").trim();
@@ -36,7 +47,7 @@ r.post("/:id/bankruptcy",run((s,u)=>declareBankruptcy(s,u),"bankruptcy"));
 r.post("/:id/auction",run((s,u,b)=>startAuction(s,u,b.tileId),"auction-start"));
 r.post("/:id/auction/bid",run((s,u,b)=>bidAuction(s,u,b.amount),"auction-bid"));
 r.post("/:id/auction/close",run((s,u)=>closeAuction(s,u),"auction-close"));
-r.post("/:id/trade",async(req,res,next)=>{try{const room=await load(req);const result=proposeTrade(room.state,String(req.user._id),req.body);await saveRoom(room,"trade-proposed");req.app.get("io")?.to(String(room._id)).emit("room:state",room);res.json({room,result});}catch(e){next(e);}});
-r.post("/:id/trade/:tradeId/respond",async(req,res,next)=>{try{const room=await load(req);const result=respondTrade(room.state,String(req.user._id),req.params.tradeId,Boolean(req.body.accept));await saveRoom(room,"trade-response");req.app.get("io")?.to(String(room._id)).emit("room:state",room);res.json({room,result});}catch(e){next(e);}});
+r.post("/:id/trade",async(req,res,next)=>{try{const room=await load(req);const receipt=actionReceipt(room,req);if(receipt.duplicate)return res.json({room,result:{duplicate:true}});const result=proposeTrade(room.state,String(req.user._id),req.body);recordActionReceipt(room,receipt.id,"trade-proposed");await saveRoom(room,"trade-proposed");req.app.get("io")?.to(String(room._id)).emit("room:state",room);res.json({room,result});}catch(e){next(e);}});
+r.post("/:id/trade/:tradeId/respond",async(req,res,next)=>{try{const room=await load(req);if(typeof req.body.accept!=="boolean")throw Error("Trade response must be true or false");const receipt=actionReceipt(room,req);if(receipt.duplicate)return res.json({room,result:{duplicate:true}});const result=respondTrade(room.state,String(req.user._id),req.params.tradeId,req.body.accept);recordActionReceipt(room,receipt.id,"trade-response");await saveRoom(room,"trade-response");req.app.get("io")?.to(String(room._id)).emit("room:state",room);res.json({room,result});}catch(e){next(e);}});
 r.get("/:id/score",async(req,res,next)=>{try{const room=await load(req);res.json(room.state.players.map(p=>({userId:p.userId,name:p.name,cash:p.cash,netWorth:score(p,room.state.tiles)})).sort((a,b)=>b.netWorth-a.netWorth));}catch(e){next(e);}});
 export default r;
