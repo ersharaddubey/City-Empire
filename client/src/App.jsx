@@ -65,15 +65,20 @@ export default function App() {
     const socket = io(SOCKET_URL, { auth: { token } });
     socketRef.current = socket;
     socket.on("connect", () => socket.emit("room:join", { roomId: room._id }));
-    socket.on("room:branch", (nextRoom) => setRoom(nextRoom));
+    socket.on("room:branch", (nextRoom) => { setRoom(nextRoom); setChatMessages(nextRoom.chat || []); });
     socket.on("room:state", (latest) => {
-      if (String(latest?._id) === String(room._id)) setRoom(latest);
+      if (String(latest?._id) === String(room._id)) { setRoom(latest); setChatMessages(latest.chat || []); }
     });
+    socket.on("room:chat", (message) => setChatMessages(items => [...items.filter(item => item.id !== message.id), message].slice(-100)));
+    socket.on("room:reaction", (reaction) => setChatReactions(items => [...items.slice(-5), reaction]));
     socket.on("game:error", (error) => setNotice(error?.message || "Live connection error"));
     return () => {
       socket.off("room:state");
       socket.off("room:branch");
       socket.off("game:error");
+      socket.off("room:chat");
+      socket.off("room:reaction");
+      if (socketRef.current === socket) socketRef.current = null;
       socket.disconnect();
     };
   }, [room?._id, token]);
