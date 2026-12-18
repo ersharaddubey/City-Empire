@@ -1,0 +1,39 @@
+name: Verify City Empire
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  server-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install server dependencies
+        run: npm install
+        working-directory: server
+      - name: Check server JavaScript syntax
+        run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
+        working-directory: server
+      - name: Run game engine tests
+        run: npm test
+        working-directory: server
+
+  client-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install client dependencies
+        run: npm install
+        working-directory: client
+      - name: Build web client
+        run: npm run build
+        working-directory: client
