@@ -27,7 +27,7 @@ export const newGameState = (board, members, matchLength = "classic") => ({
   maxRounds: ({ quick: 10, classic: 25, empire: 50 })[matchLength] || 25,
   interestRate: 0.05, lastInterestRound: 1,
   turnIndex: 0, round: 1, bank: 1000000, lastDice: null, phase: members.length >= 2 ? "playing" : "waiting",
-  players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false, inJail: false, jailTurns: 0, loans: 0, mortgage: [], pendingDebt: null })),
+  players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false, inJail: false, jailTurns: 0, loans: 0, mortgage: [], pendingDebt: null, extraTurnUsed: false })),
   tiles: BOARDS[board].map(t => ({ ...t })), log: [], winnerId: null, pendingAuction: null, trades: []
 });
 export const rollDice = () => [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
@@ -232,8 +232,8 @@ export function finishTurn(s,userId) {
  if(maintenancePaid<maintenanceDue){const outstanding=maintenanceDue-maintenancePaid;p.pendingDebt=p.pendingDebt?{...p.pendingDebt,amount:p.pendingDebt.amount+outstanding}:{amount:outstanding,creditorId:null,reason:"maintenance"};}
  p.hasRolled=false;const alive=s.players.filter(x=>!x.bankrupt);
  if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
- else if (p.extraTurn) { p.extraTurn = false; log(s,{type:"extra_turn",userId:p.userId}); }
- else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex){s.round++;chargeRoundInterest(s);}s.turnIndex=next;
+ else if (p.extraTurn && !p.extraTurnUsed) { p.extraTurn = false; p.extraTurnUsed = true; log(s,{type:"extra_turn",userId:p.userId}); }
+ else { p.extraTurn = false; p.extraTurnUsed = false; let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex){s.round++;chargeRoundInterest(s);}s.turnIndex=next;
    if(s.round>(s.maxRounds||25)){const ranked=alive.map(player=>({player,value:score(player,s.tiles)})).sort((a,b)=>b.value-a.value);s.winnerId=ranked[0]?.player.userId||null;s.phase="finished";s.finalStandings=ranked.map((entry,index)=>({rank:index+1,userId:entry.player.userId,name:entry.player.name,netWorth:entry.value}));}
  }
  log(s,{type:"turn_end",userId:p.userId,round:s.round});return s;
