@@ -187,7 +187,8 @@ test("bankruptcy transfers owned assets to the creditor and ends the debtor's pl
   assert.equal(debtor.bankrupt, true);
   assert.equal(asset.ownerId, creditor.userId);
   assert.ok(creditor.properties.includes(asset.id));
-  assert.equal(state.turnIndex, 1);
+  assert.equal(state.phase, "finished");
+  assert.equal(state.winnerId, creditor.userId);
 });
 
 test("Quick match ends after ten completed rounds and ranks by net worth", () => {
