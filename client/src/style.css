@@ -9,3 +9,5 @@
 .tile em{display:block;font-style:normal;font-size:10px;margin-top:4px}
 .tile i{display:inline-block;font-style:normal;font-size:9px;margin-top:3px;padding:2px 4px;border-radius:4px;background:#e9b85a;color:#172a40}
 @media(max-width:760px){.economy-tools{grid-template-columns:1fr}}
+
+.match-label{margin-top:22px}.match-choice{flex-wrap:wrap}.match-choice button{flex:1;min-width:125px}.final-standings{margin:0 0 18px}.final-standings .player-row{justify-content:space-between;border-top:1px solid #344a67;padding:12px 0}.debt-panel{border-color:#a76a48}.ai-panel .tool-actions button{flex:1;min-width:90px}
