@@ -65,31 +65,35 @@ io.use((socket, next) => {
 });
 io.on("connection", socket => {
   socket.on("room:join", async ({ roomId } = {}) => {
-  try {
-    const room = await Room.findById(roomId);
-    if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active"))
-      return socket.emit("game:error", { message: "Not a member" });
-    socket.join(String(roomId));
-    socket.join("user:" + String(socket.user.sub));
-    socket.emit("room:state", room);
-  } catch (err) { socket.emit("game:error", { message: err.message }); }
+    try {
+      const room = await Room.findById(roomId);
+      if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active"))
+        return socket.emit("game:error", { message: "Not a member" });
+      socket.join(String(roomId));
+      socket.join("user:" + String(socket.user.sub));
+      socket.emit("room:state", room);
+    } catch (err) { socket.emit("game:error", { message: err.message }); }
   });
 
   socket.on("room:chat", async ({ roomId, message } = {}) => {
     try {
       const now = Date.now();
-      if (socket.lastChatAt && now - socket.lastChatAt < 800) return socket.emit("game:error", { message: "Please slow down before sending another message." });
+      if (socket.lastChatAt && now - socket.lastChatAt < 800)
+        return socket.emit("game:error", { message: "Please slow down before sending another message." });
       const text = String(message || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
-      if (!text || text.length > 280) return socket.emit("game:error", { message: "Chat messages must be between 1 and 280 characters." });
+      if (!text || text.length > 280)
+        return socket.emit("game:error", { message: "Chat messages must be between 1 and 280 characters." });
       const room = await Room.findById(roomId);
-      if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active")) return socket.emit("game:error", { message: "Not an active room member." });
+      if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active"))
+        return socket.emit("game:error", { message: "Not an active room member." });
       const user = await User.findById(socket.user.sub).select("username");
       const entry = { id: randomUUID(), userId: socket.user.sub, username: user?.username || "Player", message: text, createdAt: new Date() };
       const expiresAt = new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
-      await Room.updateOne(
-        { _id: room._id },
+      const saved = await Room.updateOne(
+        { _id: room._id, members: { $elemMatch: { userId: socket.user.sub, status: "active" } } },
         { $push: { chat: { $each: [entry], $slice: -100 } }, $set: { lastActivityAt: new Date(), expiresAt } }
       );
+      if (saved.modifiedCount !== 1) return socket.emit("game:error", { message: "Room membership changed; reconnect before chatting." });
       socket.lastChatAt = now;
       io.to(String(roomId)).emit("room:chat", entry);
     } catch (err) { socket.emit("game:error", { message: err.message }); }
@@ -97,12 +101,15 @@ io.on("connection", socket => {
 
   socket.on("room:reaction", async ({ roomId, reaction } = {}) => {
     try {
+      const now = Date.now();
+      if (socket.lastReactionAt && now - socket.lastReactionAt < 500) return;
       const allowed = ["👏", "🔥", "🎲", "💰", "😮", "👍"];
       if (!allowed.includes(reaction)) return;
       const room = await Room.findById(roomId);
       if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active")) return;
       const user = await User.findById(socket.user.sub).select("username");
-      socket.lastReactionAt = now;\n      io.to(String(roomId)).emit("room:reaction", { userId: socket.user.sub, username: user?.username || "Player", reaction, createdAt: new Date() });
+      socket.lastReactionAt = now;
+      io.to(String(roomId)).emit("room:reaction", { userId: socket.user.sub, username: user?.username || "Player", reaction, createdAt: new Date() });
     } catch (err) { socket.emit("game:error", { message: err.message }); }
   });
 });
