@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { auth } from "../middleware/auth.js";
 import Room from "../models/Room.js";
-import { roll,buy,build,playCard,finishTurn,score,mortgage,redeemMortgage,takeLoan,repayLoan,startAuction,bidAuction,closeAuction,proposeTrade,respondTrade } from "../game/engine.js";
+import { roll,buy,build,playCard,finishTurn,score,mortgage,redeemMortgage,takeLoan,repayLoan,startAuction,bidAuction,closeAuction,proposeTrade,respondTrade,settleDebt,declareBankruptcy } from "../game/engine.js";
 import { saveRoom } from "../services/roomService.js";
 import { runAiTurn } from "../game/ai.js";
 const r=Router();r.use(auth);
@@ -16,6 +16,8 @@ r.post("/:id/mortgage",run((s,u,b)=>mortgage(s,u,b.tileId),"mortgage"));
 r.post("/:id/redeem",run((s,u,b)=>redeemMortgage(s,u,b.tileId),"redeem-mortgage"));
 r.post("/:id/loan",run((s,u,b)=>takeLoan(s,u,b.amount),"loan"));
 r.post("/:id/loan/repay",run((s,u,b)=>repayLoan(s,u,b.amount),"loan-repayment"));
+r.post("/:id/debt/settle",run((s,u)=>settleDebt(s,u),"debt-settlement"));
+r.post("/:id/bankruptcy",run((s,u)=>declareBankruptcy(s,u),"bankruptcy"));
 r.post("/:id/auction",run((s,u,b)=>startAuction(s,u,b.tileId),"auction-start"));
 r.post("/:id/auction/bid",run((s,u,b)=>bidAuction(s,u,b.amount),"auction-bid"));
 r.post("/:id/auction/close",run((s,u)=>closeAuction(s,u),"auction-close"));
