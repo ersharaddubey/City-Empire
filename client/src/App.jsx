@@ -24,6 +24,7 @@ export default function App() {
   const [matchLength, setMatchLength] = useState("classic");
   const [room, setRoom] = useState(null);
   const [roomCode, setRoomCode] = useState("");
+  const [leaderboard, setLeaderboard] = useState([]);
   const [selected, setSelected] = useState(null);
   const [tradeTargetId, setTradeTargetId] = useState("");
   const [tradeGivePropertyId, setTradeGivePropertyId] = useState("");
@@ -47,6 +48,11 @@ export default function App() {
     if (!token) return;
     api("/auth/me").then(setUser).catch(() => { localStorage.removeItem("ce-token"); setToken(""); });
   }, [token]);
+
+  useEffect(() => {
+    if (!token || !user) return;
+    api("/game/leaderboard?limit=10").then(setLeaderboard).catch(() => setLeaderboard([]));
+  }, [token, user?.id]);
 
   useEffect(() => {
     if (!room?._id || !token) return;
@@ -134,6 +140,7 @@ export default function App() {
     {!room ? <><section className="welcome"><div><p className="eyebrow">THE WORLD IS YOUR BOARD</p><h1>Build your <span>empire.</span></h1><p className="muted">Choose a map, create a table or join your friends.</p></div><div className="welcome-stats"><b>4</b><span>PLAYERS PER TABLE</span><b>40</b><span>TILES PER BOARD</span></div></section>
       <section className="lobby-grid"><div className="panel"><p className="eyebrow">NEW GAME</p><h2>Choose your board</h2><div className="board-choice"><button className={board === "india" ? "chosen" : ""} onClick={() => setBoard("india")}>🇮🇳 India Empire</button><button className={board === "world" ? "chosen" : ""} onClick={() => setBoard("world")}>🌍 World Empire</button></div><p className="eyebrow match-label">MATCH LENGTH</p><div className="board-choice match-choice"><button className={matchLength === "quick" ? "chosen" : ""} onClick={() => setMatchLength("quick")}>Quick · 10 rounds</button><button className={matchLength === "classic" ? "chosen" : ""} onClick={() => setMatchLength("classic")}>Classic · 25 rounds</button><button className={matchLength === "empire" ? "chosen" : ""} onClick={() => setMatchLength("empire")}>Empire · 50 rounds</button></div><button className="primary wide" disabled={busy} onClick={createRoom}>＋ Create new table</button><button className="secondary wide" disabled={busy} onClick={resume}>↻ Continue saved game</button></div>
       <div className="panel join-panel"><p className="eyebrow">PLAY WITH FRIENDS</p><h2>Join a table</h2><p className="muted">Enter the 6-character room code shared by the host.</p><input maxLength={6} placeholder="ROOM CODE" value={roomCode} onChange={e => setRoomCode(e.target.value.toUpperCase())}/><button className="secondary wide" disabled={busy || roomCode.trim().length < 6} onClick={joinRoom}>Join game →</button><div className="feature-pills"><span>Live turn updates</span><span>Shared city market</span><span>Saved progress</span></div></div></section>
+      <section className="panel leaderboard-panel"><div className="section-head"><div><p className="eyebrow">GLOBAL RANKINGS</p><h2>Top City Builders</h2></div><span className="seat-count">All-time</span></div>{leaderboard.length ? leaderboard.map(player=><div className="player-row" key={player.id}><span className="player-avatar">#{player.rank}</span><div className="player-info"><b>{player.username}</b><small>{player.gamesWon} wins · {player.gamesPlayed} matches</small></div><strong>{player.rating} ELO</strong></div>) : <p className="muted">Complete matches to appear on the leaderboard.</p>}</section>
     </> : <>
       <div className="game-heading"><div><p className="eyebrow">{room.board === "india" ? "🇮🇳 INDIA EMPIRE" : "🌍 WORLD EMPIRE"} · {String(room.matchLength || "classic").toUpperCase()} · ROOM {room.roomCode}</p><h1>City <span>board</span></h1></div><div className="turn-indicator"><span className="online-dot"/><div><small>{room.state.phase === "finished" ? "MATCH COMPLETE" : room.state.phase === "waiting" ? "WAITING FOR PLAYER" : "NOW PLAYING"}</small><b>{room.state.phase === "finished" ? (players.find(p => p.userId === room.state.winnerId)?.name || "Match ended") + " wins" : room.state.phase === "waiting" ? "Invite a friend or add AI" : current?.name || "Waiting for player"}</b></div></div></div>
       {room.state.phase === "finished" && <section className="panel final-standings"><p className="eyebrow">MATCH COMPLETE</p><h2>{players.find(p => p.userId === room.state.winnerId)?.name || "Winner"} takes the empire</h2>{(room.state.finalStandings || players.filter(p => !p.bankrupt).map(p => ({ userId:p.userId, name:p.name, netWorth:p.cash-(p.loans||0)+p.properties.reduce((sum,id)=>{const tile=room.state.tiles.find(t=>t.id===id);return sum+(tile?.mortgaged?0:(tile?.price||0)*(1+(tile?.level||0)*0.5));},0)})).sort((a,b)=>b.netWorth-a.netWorth)).map((p,i)=><div className="player-row" key={p.userId}><b>#{p.rank || i+1} · {p.name}</b><strong>₹{money(p.netWorth)} CE</strong></div>)}</section>}
