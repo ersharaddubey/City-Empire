@@ -7,8 +7,11 @@ Server generates two dice; player moves; passing START grants 200 CE; rent, tax 
 ## Economy
 Starting cash: 15,000 CE. Initial city prices are balancing placeholders. Development rent multipliers: 1x, 2x, 4x, 7x and 10x. Business types: hotel, mall, factory, airport, port, hospital and entertainment. Card inventory maximum: three. Net worth includes cash and developed property value.
 
-## Planned systems
-Offline local play, online multiplayer, AI Easy/Medium/Hard, trading, auctions, bank loans, mortgages, bankruptcy, quick/classic/empire match lengths, Hindi/English, cosmetics and leaderboard. AI difficulty must change strategy, not grant unfair currency.
+## Implemented systems
+Online rooms support up to four human and AI participants. AI opponents use Easy, Medium and Hard strategies; the server runs their turns and resolves their purchases, development and debts. Auctions have a round-based bidding window and optional auction-card discount. Trading, loans, mortgages, debt settlement and bankruptcy are server-authoritative. Quick (10 rounds), Classic (25 rounds) and Empire (50 rounds) matches end with net-worth standings. Action cards are held (maximum three) and their effects activate when played.
+
+## Remaining systems
+True offline local pass-and-play, native Android/Expo client, Hindi/English localization, reconnect grace and presence, friends/chat/reactions, achievements, cosmetics and public leaderboards remain to be implemented. AI difficulty changes strategy rather than granting extra currency.
 
 ## Fairness
 Server owns dice, turn order, cash, ownership and card effects. Never trust client-submitted dice or balances.
