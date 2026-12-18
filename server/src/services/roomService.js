@@ -73,8 +73,24 @@ export async function resumeRoom(userId) {
   return Room.findOne({ members: { $elemMatch: { userId, status: "active" } }, status: { $in: ["waiting", "active"] }, expiresAt: { $gt: new Date() } }).sort({ lastActivityAt: -1 });
 }
 export async function saveRoom(room, action) {
-  room.version++; room.lastActivityAt = new Date(); room.expiresAt = expires();
-  room.history.push({ action, version: room.version, at: new Date() });
-  await room.save();
+  const previousVersion = room.version;
+  const now = new Date();
+  const nextVersion = previousVersion + 1;
+  const result = await Room.updateOne(
+    { _id: room._id, version: previousVersion },
+    {
+      $set: { state: room.state, lastActivityAt: now, expiresAt: expires() },
+      $inc: { version: 1 },
+      $push: { history: { $each: [{ action, version: nextVersion, at: now }], $slice: -100 } }
+    }
+  );
+  if (result.modifiedCount !== 1) {
+    const error = new Error("Game state changed in another request. Refresh the board and try again.");
+    error.status = 409;
+    throw error;
+  }
+  room.version = nextVersion;
+  room.lastActivityAt = now;
+  room.expiresAt = expires();
   return room;
 }
