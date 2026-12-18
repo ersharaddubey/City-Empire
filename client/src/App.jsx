@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
@@ -33,6 +33,10 @@ export default function App() {
   const [tradeGiveCash, setTradeGiveCash] = useState("0");
   const [tradeTakeCash, setTradeTakeCash] = useState("0");
   const [notice, setNotice] = useState("");
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatReactions, setChatReactions] = useState([]);
+  const socketRef = useRef(null);
   const [busy, setBusy] = useState(false);
 
   async function api(path, opts = {}) {
@@ -59,6 +63,7 @@ export default function App() {
   useEffect(() => {
     if (!room?._id || !token) return;
     const socket = io(SOCKET_URL, { auth: { token } });
+    socketRef.current = socket;
     socket.on("connect", () => socket.emit("room:join", { roomId: room._id }));
     socket.on("room:branch", (nextRoom) => setRoom(nextRoom));
     socket.on("room:state", (latest) => {
@@ -72,6 +77,18 @@ export default function App() {
       socket.disconnect();
     };
   }, [room?._id, token]);
+
+  function sendChat(e) {
+    e.preventDefault();
+    const message = chatInput.trim();
+    if (!message || !socketRef.current?.connected || !room?._id) return;
+    socketRef.current.emit("room:chat", { roomId: room._id, message });
+    setChatInput("");
+  }
+
+  function sendReaction(reaction) {
+    if (socketRef.current?.connected && room?._id) socketRef.current.emit("room:reaction", { roomId: room._id, reaction });
+  }
 
   async function run(fn, success) {
     setBusy(true);
@@ -176,6 +193,7 @@ export default function App() {
         </div>
         {room.state.trades?.filter(t=>t.toUserId===me?.userId&&t.status==="pending").map(t=>{const sender=players.find(p=>p.userId===t.fromUserId);return <div className="player-row trade-offer" key={t.id}><div className="player-info"><b>{sender?.name||"Player"} sent an offer</b><small>Offers ₹{money(t.giveCash)} + {t.giveProperties.length} property · Requests ₹{money(t.takeCash)} + {t.takeProperties.length} property</small></div><button className="secondary" disabled={busy} onClick={()=>respondTrade(t.id,true)}>Accept</button><button className="danger" disabled={busy} onClick={()=>respondTrade(t.id,false)}>Decline</button></div>;})}</div>
       </section>
+      <section className="panel chat-panel"><div className="section-head"><div><p className="eyebrow">LIVE ROOM CHAT</p><h3>Talk with the table</h3></div><span className="seat-count">{chatMessages.length}/100</span></div><div className="chat-feed">{chatMessages.length ? chatMessages.slice(-30).map(message=><div className={String(message.userId)===String(me?.userId)?"chat-message own":"chat-message"} key={message.id}><b>{message.username}</b><span>{message.message}</span><small>{new Date(message.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</small></div>) : <p className="muted">Room chat is ready. Say hello to the players.</p>}</div><div className="reaction-bar">{["👏","🔥","🎲","💰","😮","👍"].map(reaction=><button type="button" key={reaction} onClick={()=>sendReaction(reaction)}>{reaction}</button>)}</div>{chatReactions.slice(-3).map((reaction,index)=><span className="reaction-pop" key={reaction.userId+reaction.createdAt+index}>{reaction.reaction} {reaction.username}</span>)}<form className="chat-compose" onSubmit={sendChat}><input maxLength={280} value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder="Message your room (280 characters max)"/><button className="primary" disabled={!chatInput.trim()}>Send</button></form></section>
       <section className="panel asset-strip"><div><p className="eyebrow">PROPERTY PORTFOLIO</p><h3>City assets across the board</h3></div><div className="asset-list">{owned.length ? owned.map(t => <span key={t.id}>{t.name}<b>₹{money(t.price)}</b></span>) : <p className="muted">No cities purchased yet. Roll the dice and claim your first property.</p>}</div></section>
     </>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
