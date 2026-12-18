@@ -101,3 +101,43 @@ test("net worth deducts debt and excludes mortgaged property value", () => {
   tile.mortgaged = true;
   assert.equal(score(player, state.tiles), player.cash - 1000);
 });
+
+test("development requires ownership of the complete colour group", () => {
+  const state = setup();
+  const player = state.players[0];
+  const group = state.tiles.filter(t => t.type === "property" && t.group === "heritage");
+  group[0].ownerId = player.userId;
+  player.properties.push(group[0].id);
+  assert.throws(() => build(state, player.userId, group[0].id, "house"), /every city/i);
+  for (const tile of group.slice(1)) { tile.ownerId = player.userId; player.properties.push(tile.id); }
+  const before = player.cash;
+  build(state, player.userId, group[0].id, "house");
+  assert.equal(group[0].level, 1);
+  assert.equal(player.cash, before - Math.round(group[0].price * 0.5));
+});
+
+test("action cards are applied once when played, not when drawn", () => {
+  const state = setup();
+  const player = state.players[0];
+  player.cards.push({ id: "grant-1", name: "Government Grant", effect: "cash", value: 1000 });
+  const before = player.cash;
+  assert.equal(player.cash, before);
+  import("../src/game/engine.js").then(({ playCard }) => {
+    playCard(state, player.userId, "grant-1");
+    assert.equal(player.cash, before + 1000);
+    assert.equal(player.cards.length, 0);
+  });
+});
+
+test("extra-turn card keeps the turn with the same player once", async () => {
+  const state = setup();
+  const player = state.players[0];
+  player.cards.push({ id: "extra-1", name: "Extra Move", effect: "extra", value: 1 });
+  const { playCard, finishTurn } = await import("../src/game/engine.js");
+  playCard(state, player.userId, "extra-1");
+  roll(state, player.userId, [1, 2]);
+  finishTurn(state, player.userId);
+  assert.equal(state.turnIndex, 0);
+  assert.equal(player.extraTurn, false);
+  assert.equal(player.hasRolled, false);
+});
