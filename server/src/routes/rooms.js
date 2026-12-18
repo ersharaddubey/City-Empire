@@ -36,6 +36,8 @@ r.post("/:id/ai-fill",async(req,res,next)=>{try{
  }
  if(room.state.players.length>=2)room.state.phase="playing";
  room.status="active";room.version++;room.lastActivityAt=new Date();room.expiresAt=new Date(Date.now()+Number(process.env.ROOM_TTL_DAYS||30)*86400000);
+ // Room.state is Mixed; persist the newly added AI players and phase change.
+ room.markModified("state");
  await room.save();req.app.get("io")?.to(String(room._id)).emit("room:state",room);
  res.json({room,created});
  }catch(e){next(e);}});
