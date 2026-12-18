@@ -73,8 +73,34 @@ export async function resumeRoom(userId) {
   return Room.findOne({ members: { $elemMatch: { userId, status: "active" } }, status: { $in: ["waiting", "active"] }, expiresAt: { $gt: new Date() } }).sort({ lastActivityAt: -1 });
 }
 export async function saveRoom(room, action) {
-  room.version++; room.lastActivityAt = new Date(); room.expiresAt = expires();
-  room.history.push({ action, version: room.version, at: new Date() });
-  await room.save();
+  const expectedVersion = Number(room.version || 0);
+  const nextVersion = expectedVersion + 1;
+  const now = new Date();
+  const nextExpiry = expires();
+  const historyEntry = { action, version: nextVersion, at: now };
+
+  // Compare-and-swap prevents two players from silently overwriting each other's
+  // game actions when they submit against the same room version.
+  const result = await Room.updateOne(
+    { _id: room._id, version: expectedVersion },
+    {
+      $set: { state: room.state, version: nextVersion, lastActivityAt: now, expiresAt: nextExpiry },
+      $push: { history: { $each: [historyEntry], $slice: -200 } }
+    }
+  );
+
+  if (result.modifiedCount !== 1) {
+    const error = new Error("This room changed because another action was saved. Refresh the game and try again.");
+    error.status = 409;
+    throw error;
+  }
+
+  room.version = nextVersion;
+  room.lastActivityAt = now;
+  room.expiresAt = nextExpiry;
+  if (Array.isArray(room.history)) {
+    room.history.push(historyEntry);
+    if (room.history.length > 200) room.history = room.history.slice(-200);
+  }
   return room;
 }
