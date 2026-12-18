@@ -13,3 +13,5 @@
 .match-label{margin-top:22px}.match-choice{flex-wrap:wrap}.match-choice button{flex:1;min-width:125px}.final-standings{margin:0 0 18px}.final-standings .player-row{justify-content:space-between;border-top:1px solid #344a67;padding:12px 0}.debt-panel{border-color:#a76a48}.ai-panel .tool-actions button{flex:1;min-width:90px}
 
 .trade-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}.trade-form label{display:grid;gap:6px;color:#b9c9df;font-size:12px}.trade-form input,.trade-form select{min-width:0;width:100%;padding:10px 12px;border:1px solid #344a67;border-radius:10px;background:#0b1a2e;color:#f3f6fc}.trade-form button{grid-column:1/-1}.trade-offer{flex-wrap:wrap;border-top:1px solid #344a67;padding:12px 0}.trade-offer .player-info{min-width:150px;flex:1}@media(max-width:520px){.trade-form{grid-template-columns:1fr}}
+
+.leaderboard-panel{margin-top:18px}.leaderboard-panel .player-row{border-top:1px solid #344a67;padding:12px 0}.leaderboard-panel .player-avatar{font-size:11px}
