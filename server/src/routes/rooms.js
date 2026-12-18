@@ -1,5 +1,5 @@
 import{Router}from"express";import mongoose from "mongoose";import {newGameState} from "../game/engine.js";import{auth}from"../middleware/auth.js";import Room from"../models/Room.js";import{createRoom,joinRoom,quitAndClone,resumeRoom}from"../services/roomService.js";const r=Router();r.use(auth);
-r.post("/",async(req,res,next)=>{try{res.status(201).json(await createRoom({board:req.body.board==="world"?"world":"india",mode:req.body.mode==="offline"?"offline":"online",user:req.user}));}catch(e){next(e);}});
+r.post("/",async(req,res,next)=>{try{res.status(201).json(await createRoom({board:req.body.board==="world"?"world":"india",mode:req.body.mode==="offline"?"offline":"online",matchLength:["quick","classic","empire"].includes(req.body.matchLength)?req.body.matchLength:"classic",user:req.user}));}catch(e){next(e);}});
 r.post("/:code/join",async(req,res,next)=>{try{const room=await joinRoom(req.params.code,req.user);req.app.get("io")?.to(String(room._id)).emit("room:state",room);res.json(room);}catch(e){next(e);}});
 r.get("/resume",async(req,res,next)=>{try{res.json(await resumeRoom(req.user._id));}catch(e){next(e);}});
 r.get("/mine",async(req,res,next)=>{try{res.json(await Room.find({"members.userId":req.user._id,expiresAt:{$gt:new Date()}}).sort({lastActivityAt:-1}).limit(50));}catch(e){next(e);}});
