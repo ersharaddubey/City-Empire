@@ -67,6 +67,7 @@ io.on("connection", socket => socket.on("room:join", async ({ roomId } = {}) => 
     if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active"))
       return socket.emit("game:error", { message: "Not a member" });
     socket.join(String(roomId));
+    socket.join("user:" + String(socket.user.sub));
     socket.emit("room:state", room);
   } catch (err) { socket.emit("game:error", { message: err.message }); }
 }));
