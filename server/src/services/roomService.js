@@ -77,7 +77,7 @@ export async function quitAndClone(id, userId) {
       parent.status = "active";
       await parent.save({ session });
       child = new Room({
-        roomCode: code(), matchId: parent.matchId, board: parent.board, mode: parent.mode, matchLength: parent.matchLength, status: "active",
+        roomCode: code(), matchId: parent.matchId, board: parent.board, mode: parent.mode, matchLength: parent.matchLength, status: childState.phase === "finished" ? "finished" : "active",
         parentRoomId: parent._id, branchId: crypto.randomUUID(), branchDepth: parent.branchDepth + 1,
         members: survivors.map(m => ({ userId: m.userId, seat: m.seat, displayName: m.displayName, kind: m.kind, status: "active" })),
         state: childState, version: parent.version + 1, lastActivityAt: new Date(), expiresAt: expires(),
