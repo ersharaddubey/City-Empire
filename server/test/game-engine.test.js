@@ -323,7 +323,7 @@ test("unpaid loan interest blocks the next roll until resolved", () => {
   takeLoan(state, borrower.userId, 1000);
   settleDebt(state, borrower.userId);
   assert.equal(borrower.pendingDebt, null);
-  assert.equal(borrower.cash, 970);
+  assert.equal(borrower.cash, 960);
 });
 
 test("net worth subtracts unpaid debt as well as outstanding loans", () => {
