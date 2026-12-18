@@ -140,7 +140,7 @@ export function declareBankruptcy(s,userId) {
    if(creditor){tile.ownerId=creditor.userId;if(!creditor.properties.includes(tile.id))creditor.properties.push(tile.id);}
    else {tile.ownerId=null;tile.level=0;tile.mortgaged=false;}
  }
- if(creditor){creditor.cash+=p.cash;creditor.businesses.push(...(p.businesses||[]));}
+ if(creditor){creditor.cash+=p.cash;creditor.businesses.push(...(p.businesses||[]));}else{s.bank+=p.cash;}
  s.trades=(s.trades||[]).filter(t=>String(t.fromUserId)!==p.userId&&String(t.toUserId)!==p.userId);
  if(s.pendingAuction){s.pendingAuction.bids=(s.pendingAuction.bids||[]).filter(b=>String(b.userId)!==p.userId);if(String(s.pendingAuction.highestBidder)===p.userId){const best=s.pendingAuction.bids.reduce((top,bid)=>bid.amount>(top?.amount||0)?bid:top,null);s.pendingAuction.highestBid=best?.amount||0;s.pendingAuction.highestBidder=best?.userId||null;}}
  p.cash=0;p.loans=0;p.properties=[];p.businesses=[];p.mortgage=[];p.cards=[];p.pendingDebt=null;p.bankrupt=true;
