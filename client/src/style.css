@@ -15,3 +15,5 @@
 .trade-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}.trade-form label{display:grid;gap:6px;color:#b9c9df;font-size:12px}.trade-form input,.trade-form select{min-width:0;width:100%;padding:10px 12px;border:1px solid #344a67;border-radius:10px;background:#0b1a2e;color:#f3f6fc}.trade-form button{grid-column:1/-1}.trade-offer{flex-wrap:wrap;border-top:1px solid #344a67;padding:12px 0}.trade-offer .player-info{min-width:150px;flex:1}@media(max-width:520px){.trade-form{grid-template-columns:1fr}}
 
 .leaderboard-panel{margin-top:18px}.leaderboard-panel .player-row{border-top:1px solid #344a67;padding:12px 0}.leaderboard-panel .player-avatar{font-size:11px}
+
+.match-history-panel{margin-top:18px}.history-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid #344a67}.history-row div{display:grid;gap:4px}.history-row small{color:#91a8c5;font-size:11px}.history-row strong{font-size:12px;white-space:nowrap}
