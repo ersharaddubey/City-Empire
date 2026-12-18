@@ -71,9 +71,11 @@ export function roll(s, userId, dice = rollDice()) {
   p.hasRolled = true;
   const total = dice[0] + dice[1], old = p.position;
   p.position = (old + total) % 40;
-  if (old + total >= 40) { p.cash += 200; s.bank -= 200; }
+  const passedStart = old + total >= 40;
+  if (passedStart) { p.cash += 200; s.bank -= 200; }
   s.lastDice = dice;
   const event = resolveLanding(s,p,s.tiles[p.position],dice);
+  if (passedStart) event.startBonus = 200;
   event.total = total; log(s,event); return event;
 }
 export function buy(s, userId, tileId) {
