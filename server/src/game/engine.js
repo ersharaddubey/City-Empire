@@ -127,14 +127,26 @@ export function startAuction(s,userId,tileId) {
 export function bidAuction(s,userId,amount) {
  const p=playerOf(s,userId),a=s.pendingAuction;
  if(!p||p.bankrupt||!a) throw Error("No active auction");
+ if(s.round>=a.endsAfterRound) throw Error("Auction bidding has ended");
  const n=Math.floor(amount);
- if(n<=a.highestBid||n>p.cash) throw Error("Bid must exceed the current bid and fit your cash balance");
+ if(!Number.isFinite(n)||n<=a.highestBid||n>p.cash) throw Error("Bid must exceed the current bid and fit your cash balance");
  a.highestBid=n;a.highestBidder=p.userId;a.bids.push({userId:p.userId,amount:n});log(s,{type:"auction_bid",userId:p.userId,amount:n});return s;
+}
+function settleAuction(s) {
+ const a=s.pendingAuction;if(!a||s.round<a.endsAfterRound)return false;
+ const tile=s.tiles.find(x=>x.id===a.tileId);
+ const winner=(a.bids||[]).slice().sort((x,y)=>y.amount-x.amount)
+   .find(b=>{const p=playerOf(s,b.userId);return p&&!p.bankrupt&&p.cash>=b.amount;});
+ if(winner&&tile&&!tile.ownerId){
+   const p=playerOf(s,winner.userId);pay(s,p,null,winner.amount);tile.ownerId=p.userId;p.properties.push(tile.id);
+ }
+ log(s,{type:"auction_closed",tileId:a.tileId,winnerId:winner?.userId||null,amount:winner?.amount||0,automatic:true});
+ s.pendingAuction=null;return true;
 }
 export function closeAuction(s,userId) {
  currentPlayer(s,userId);const a=s.pendingAuction;if(!a) throw Error("No active auction");
- if(a.highestBidder){const p=playerOf(s,a.highestBidder),t=s.tiles.find(x=>x.id===a.tileId);pay(s,p,null,a.highestBid);t.ownerId=p.userId;p.properties.push(t.id);}
- log(s,{type:"auction_closed",tileId:a.tileId,winnerId:a.highestBidder,amount:a.highestBid});s.pendingAuction=null;return s;
+ if(s.round<a.endsAfterRound) throw Error("Auction is still open; it settles after the round ends");
+ settleAuction(s);return s;
 }
 export function proposeTrade(s,userId,offer) {
  const from=playerOf(s,userId),to=playerOf(s,offer.toUserId);
@@ -166,6 +178,7 @@ export function finishTurn(s,userId) {
  p.hasRolled=false;const alive=s.players.filter(x=>!x.bankrupt);
  if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
  else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex)s.round++;s.turnIndex=next;}
+ settleAuction(s);
  log(s,{type:"turn_end",userId:p.userId,round:s.round});return s;
 }
 export const score=(p,tiles)=>p.cash-p.loans+p.properties.reduce((n,id)=>{const t=tiles.find(x=>x.id===id);return n+(t?.mortgaged?0:(t?.price||0)*(1+(t?.level||0)*.5));},0);
