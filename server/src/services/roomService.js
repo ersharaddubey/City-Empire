@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import Room from "../models/Room.js";
+import User from "../models/User.js";
 import { newGameState } from "../game/engine.js";
 const expires = () => new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
 const code = () => crypto.randomBytes(3).toString("hex").toUpperCase();
@@ -92,6 +93,7 @@ export async function resumeRoom(userId) {
   return Room.findOne({ members: { $elemMatch: { userId, status: "active" } }, status: { $in: ["waiting", "active"] }, expiresAt: { $gt: new Date() } }).sort({ lastActivityAt: -1 });
 }
 export async function saveRoom(room, action) {
+  const newlyFinished = room.state.phase === "finished" && room.status !== "finished";
   const expectedVersion = Number(room.version || 0);
   const nextVersion = expectedVersion + 1;
   const now = new Date();
@@ -120,6 +122,13 @@ export async function saveRoom(room, action) {
   if (Array.isArray(room.history)) {
     room.history.push(historyEntry);
     if (room.history.length > 200) room.history = room.history.slice(-200);
+  }
+  if (newlyFinished) {
+    const humanIds = room.members.filter(member => member.kind === "human").map(member => member.userId);
+    if (humanIds.length) await User.updateMany({ _id: { $in: humanIds } }, { $inc: { gamesPlayed: 1 } });
+    if (room.state.winnerId && humanIds.some(id => String(id) === String(room.state.winnerId))) {
+      await User.updateOne({ _id: room.state.winnerId }, { $inc: { gamesWon: 1 } });
+    }
   }
   return room;
 }
