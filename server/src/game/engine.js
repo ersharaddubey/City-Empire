@@ -61,7 +61,7 @@ function applyCard(s, p, c) {
   else if (c.effect === "extra") p.extraTurn = true;
   else if (c.effect === "opponentTax") s.players.filter(x => x !== p && !x.bankrupt).forEach(x => { const n = Math.min(x.cash, c.value); x.cash -= n; p.cash += n; });
   else if (c.effect === "rent2") p.rentBonus = 2;
-  else if (c.effect === "transport2") p.cash += 500;
+  else if (c.effect === "transport2") { p.cash += 500; s.bank -= 500; }
   else if (c.effect === "auction") p.auctionBonus = c.value;
   else if (c.effect === "jailFree") p.jailFree = true;
   else if (c.effect === "repair") { const fee = p.businesses.reduce((n,b) => n + b.level * 100, 0); pay(s,p,null,Math.min(p.cash,fee)); }
@@ -171,10 +171,10 @@ export function closeAuction(s,userId) {
 export function proposeTrade(s,userId,offer) {
  const from=playerOf(s,userId),to=playerOf(s,offer.toUserId);
  if(!from||!to||from===to||to.bankrupt) throw Error("Invalid trade partner");
- const give=(offer.giveProperties||[]),take=(offer.takeProperties||[]);
+ const give=[...new Set(offer.giveProperties||[])],take=[...new Set(offer.takeProperties||[])];
  if(give.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===from.userId))||take.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===to.userId))) throw Error("Trade includes property you do not own");
  const trade={id:crypto.randomUUID(),fromUserId:from.userId,toUserId:to.userId,giveProperties:give,takeProperties:take,giveCash:Math.max(0,Math.floor(offer.giveCash||0)),takeCash:Math.max(0,Math.floor(offer.takeCash||0)),status:"pending"};
- if(from.cash<trade.giveCash||to.cash<trade.takeCash) throw Error("Insufficient cash for trade");
+ if(from.cash<trade.giveCash||to.cash<trade.takeCash) throw Error("Insufficient cash for trade");\n if(!give.length&&!take.length&&!trade.giveCash&&!trade.takeCash) throw Error("Trade offer must include cash or property");
  s.trades.push(trade);log(s,{type:"trade_proposed",tradeId:trade.id});return trade;
 }
 export function respondTrade(s,userId,tradeId,accept) {
