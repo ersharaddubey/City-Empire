@@ -73,7 +73,7 @@ export default function App() {
     socket.on("connect", () => { chatInitialized = false; socket.emit("room:join", { roomId: room._id }); });
     socket.on("room:branch", (nextRoom) => { setRoom(nextRoom); setChatMessages(nextRoom.chat || []); });
     socket.on("room:state", (latest) => {
-      if (String(latest?._id) === String(room._id)) { setRoom(latest); if (!chatInitialized) { setChatMessages(latest.chat || []); chatInitialized = true; } }
+      if (String(latest?._id) === String(room._id)) { setRoom(latest); if (!chatInitialized) { setChatMessages(latest.chat || []); chatInitialized = true; } if (latest.state?.phase === "finished") { api("/auth/me").then(setUser).catch(() => {}); api("/game/leaderboard?limit=10").then(setLeaderboard).catch(() => {}); api("/rooms/history?limit=10").then(setRecentMatches).catch(() => {}); } }
     });
     socket.on("room:chat", (message) => setChatMessages(items => [...items.filter(item => item.id !== message.id), message].slice(-100)));
     socket.on("room:reaction", (reaction) => setChatReactions(items => [...items.slice(-5), reaction]));
