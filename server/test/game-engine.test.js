@@ -242,3 +242,14 @@ test("a property reserved in an auction cannot also be purchased directly", () =
   startAuction(state, player.userId, tile.id);
   assert.throws(() => buy(state, player.userId, tile.id), /under auction/);
 });
+
+test("a room waits for a second player before accepting dice rolls", () => {
+  const waiting = newGameState("india", [{ userId: "solo", displayName: "Solo", seat: 0 }]);
+  assert.equal(waiting.phase, "waiting");
+  assert.throws(() => roll(waiting, "solo", [1, 2]), /another player/i);
+  const ready = newGameState("india", [
+    { userId: "solo", displayName: "Solo", seat: 0 },
+    { userId: "friend", displayName: "Friend", seat: 1 }
+  ]);
+  assert.equal(ready.phase, "playing");
+});
