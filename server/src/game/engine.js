@@ -21,8 +21,10 @@ const pay = (s, from, to, amount) => {
 };
 const log = (s, event) => { s.log.push({ ...event, at: new Date().toISOString() }); if (s.log.length > 150) s.log.shift(); };
 
-export const newGameState = (board, members) => ({
-  board, turnIndex: 0, round: 1, bank: 1000000, lastDice: null, phase: "playing",
+export const newGameState = (board, members, matchLength = "classic") => ({
+  board, matchLength: ["quick","classic","empire"].includes(matchLength) ? matchLength : "classic",
+  maxRounds: ({ quick: 10, classic: 25, empire: 50 })[matchLength] || 25,
+  turnIndex: 0, round: 1, bank: 1000000, lastDice: null, phase: "playing",
   players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false, inJail: false, jailTurns: 0, loans: 0, mortgage: [], pendingDebt: null })),
   tiles: BOARDS[board].map(t => ({ ...t })), log: [], winnerId: null, pendingAuction: null, trades: []
 });
