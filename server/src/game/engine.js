@@ -175,10 +175,13 @@ export function closeAuction(s,userId) {
 }
 export function proposeTrade(s,userId,offer) {
  const from=playerOf(s,userId),to=playerOf(s,offer.toUserId);
- if(!from||!to||from===to||to.bankrupt) throw Error("Invalid trade partner");
+ if(!from||!to||from===to||from.bankrupt||to.bankrupt) throw Error("Invalid trade partner");
+ if(!Array.isArray(offer.giveProperties||[])||!Array.isArray(offer.takeProperties||[])) throw Error("Trade properties must be lists");
  const give=[...new Set(offer.giveProperties||[])],take=[...new Set(offer.takeProperties||[])];
  if(give.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===from.userId))||take.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===to.userId))) throw Error("Trade includes property you do not own");
- const trade={id:crypto.randomUUID(),fromUserId:from.userId,toUserId:to.userId,giveProperties:give,takeProperties:take,giveCash:Math.max(0,Math.floor(offer.giveCash||0)),takeCash:Math.max(0,Math.floor(offer.takeCash||0)),status:"pending"};
+ const giveCash=Number(offer.giveCash??0),takeCash=Number(offer.takeCash??0);
+ if(!Number.isFinite(giveCash)||!Number.isFinite(takeCash)||giveCash<0||takeCash<0) throw Error("Trade cash amounts must be valid non-negative numbers");
+ const trade={id:crypto.randomUUID(),fromUserId:from.userId,toUserId:to.userId,giveProperties:give,takeProperties:take,giveCash:Math.floor(giveCash),takeCash:Math.floor(takeCash),status:"pending"};
  if(from.cash<trade.giveCash||to.cash<trade.takeCash) throw Error("Insufficient cash for trade");
  if(!give.length&&!take.length&&!trade.giveCash&&!trade.takeCash) throw Error("Trade offer must include cash or property");
  s.trades.push(trade);log(s,{type:"trade_proposed",tradeId:trade.id});return trade;
@@ -186,10 +189,14 @@ export function proposeTrade(s,userId,offer) {
 export function respondTrade(s,userId,tradeId,accept) {
  const tr=s.trades.find(x=>x.id===tradeId&&x.status==="pending");
  if(!tr||tr.toUserId!==String(userId)) throw Error("Trade not found");
- tr.status=accept?"accepted":"rejected";
- if(accept){const a=playerOf(s,tr.fromUserId),b=playerOf(s,tr.toUserId);pay(s,a,b,tr.giveCash);pay(s,b,a,tr.takeCash);
- for(const id of tr.giveProperties){const t=s.tiles.find(x=>x.id===id);t.ownerId=b.userId;a.properties=a.properties.filter(x=>x!==id);b.properties.push(id);}
- for(const id of tr.takeProperties){const t=s.tiles.find(x=>x.id===id);t.ownerId=a.userId;b.properties=b.properties.filter(x=>x!==id);a.properties.push(id);}}
+ if(accept){
+   const a=playerOf(s,tr.fromUserId),b=playerOf(s,tr.toUserId);
+   if(!a||!b||a.bankrupt||b.bankrupt||a.cash<tr.giveCash||b.cash<tr.takeCash) throw Error("Trade is no longer affordable");
+   if(tr.giveProperties.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===a.userId))||tr.takeProperties.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===b.userId))) throw Error("Trade property ownership changed; offer is no longer valid");
+   tr.status="accepted";pay(s,a,b,tr.giveCash);pay(s,b,a,tr.takeCash);
+   for(const id of tr.giveProperties){const t=s.tiles.find(x=>x.id===id);t.ownerId=b.userId;a.properties=a.properties.filter(x=>x!==id);b.properties.push(id);}
+   for(const id of tr.takeProperties){const t=s.tiles.find(x=>x.id===id);t.ownerId=a.userId;b.properties=b.properties.filter(x=>x!==id);a.properties.push(id);}
+ } else tr.status="rejected";
  log(s,{type:"trade_"+tr.status,tradeId});return tr;
 }
 export function playCard(s,userId,cardId) {
