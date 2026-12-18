@@ -40,3 +40,26 @@
 @keyframes dice-tumble{0%{transform:rotateX(0) rotateY(0) rotateZ(0) scale(.82)}45%{transform:rotateX(210deg) rotateY(230deg) rotateZ(180deg) scale(1.14)}100%{transform:rotateX(360deg) rotateY(360deg) rotateZ(360deg) scale(1)}}
 @media(max-width:1100px){.game-sidebar{grid-template-columns:repeat(2,minmax(0,1fr))}.board-grid{min-height:620px}}
 @media(max-width:700px){.game-sidebar{grid-template-columns:1fr}.board-grid{aspect-ratio:1/1;min-height:0;grid-template-rows:repeat(11,minmax(29px,1fr))}.tile b{font-size:7px}.tile small,.tile em{font-size:6px}.dice-display{min-width:0;min-height:0;gap:7px;padding:5px 8px}.dice-face{width:23px;height:23px;border-radius:6px;font-size:18px;animation-duration:.8s}}
+
+
+/* City Empire tile cards: larger, tactile property-card treatment */
+.board-wrap{padding:16px;background:linear-gradient(145deg,#172f4b,#0a1a2d);border-color:#526d8d;box-shadow:0 24px 65px #0007,inset 0 1px 0 #ffffff18}
+.board-grid{aspect-ratio:1.28/1;min-height:850px;gap:7px;grid-template-rows:repeat(11,minmax(68px,1fr))}
+.tile{isolation:isolate;justify-content:flex-start;gap:5px;padding:19px 7px 7px;border-radius:12px;border:1px solid #68809c;background:linear-gradient(155deg,#34516e 0%,#1d3855 58%,#142b45 100%);box-shadow:0 5px 12px #0005,inset 0 1px 0 #ffffff30;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;overflow:visible}
+.tile:before{height:9px;left:0;right:0;top:0;border-radius:11px 11px 0 0;background:linear-gradient(90deg,var(--tile-accent),#f4d18b);box-shadow:0 2px 8px #0003}
+.tile:after{content:"";position:absolute;inset:9px 0 auto;height:1px;background:#ffffff24;pointer-events:none}
+.tile:hover:not(:disabled){z-index:3;transform:translateY(-4px) scale(1.035);box-shadow:0 12px 24px #0008,inset 0 1px 0 #ffffff40;border-color:#f1c978}
+.tile b{font-size:clamp(12px,.95vw,16px);font-weight:900;line-height:1.18;letter-spacing:-.02em;overflow-wrap:anywhere;text-shadow:0 1px 3px #0006}
+.tile small{font-size:clamp(10px,.72vw,12px);font-weight:700;color:#d6e4f4;line-height:1.15}
+.tile-index{top:12px;left:8px;font-size:9px;font-weight:800;color:#b8cbe0}
+.tile em{font-size:10px;font-weight:800;color:#ffe0a0;line-height:1.1}
+.tile i{font-size:9px}
+.tile.selected{z-index:2;outline:3px solid #ffd477;outline-offset:1px;background:linear-gradient(155deg,#536b88,#2d4969);box-shadow:0 0 0 5px #ffd47722,0 12px 24px #0008}
+.tile.owned{border-color:#e4bd73}
+.tile-start,.tile-jail,.tile-rest,.tile-investment{background:linear-gradient(155deg,#53677e,#293f59 70%,#1b3048)}
+.tile-card{background:linear-gradient(155deg,#665d91,#3b416d 70%,#252e52)}
+.tile-tax{background:linear-gradient(155deg,#875664,#593b53 70%,#382b45)}
+.tokens{margin-top:auto;display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
+.tokens span{width:19px;height:19px;font-size:10px;border:1px solid #fff8;box-shadow:0 2px 5px #0006}
+@media(max-width:1100px){.board-grid{min-height:760px;aspect-ratio:1.18/1;gap:5px}.tile{padding:17px 5px 5px;border-radius:9px}.tile:before{height:7px}}
+@media(max-width:700px){.board-wrap{padding:6px}.board-grid{min-height:0;aspect-ratio:1/1;gap:2px}.tile{padding:10px 1px 2px;border-radius:4px;gap:2px}.tile:before{height:3px;border-radius:3px 3px 0 0}.tile:after{display:none}.tile b{font-size:clamp(6px,1.45vw,8px);line-height:1.05}.tile small,.tile em,.tile i{font-size:clamp(5px,1.1vw,7px)}.tile-index{font-size:5px;top:4px;left:2px}.tokens span{width:9px;height:9px;font-size:5px}}
