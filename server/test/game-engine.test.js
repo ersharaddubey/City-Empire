@@ -51,9 +51,9 @@ test("only the active player can roll", () => {
 test("property purchase requires landing on the unowned property", () => {
   const state = setup();
   const player = state.players[0];
-  player.position = 2;
+  player.position = 3;
   player.hasRolled = true;
-  const tile = state.tiles[2];
+  const tile = state.tiles[3];
   const before = player.cash;
   buy(state, "player-a", tile.id);
   assert.equal(tile.ownerId, "player-a");
