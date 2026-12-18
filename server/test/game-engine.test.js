@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score, settleDebt, declareBankruptcy, finishTurn } from "../src/game/engine.js";
+import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score, settleDebt, declareBankruptcy, finishTurn, startAuction, bidAuction, closeAuction } from "../src/game/engine.js";
 
 const setup = () => {
   const members = [
@@ -212,4 +212,32 @@ test("Classic and Empire modes retain their configured round limits", () => {
   const empire = newGameState("world", [{userId:"b",displayName:"B",seat:0}], "empire");
   assert.equal(classic.maxRounds, 25);
   assert.equal(empire.maxRounds, 50);
+});
+
+test("auction remains open for a full round and applies the auction advantage card", async () => {
+  const state = setup();
+  const bidder = state.players[0];
+  const tile = state.tiles.find(t => t.type === "property");
+  bidder.auctionBonus = 0.1;
+  startAuction(state, bidder.userId, tile.id);
+  bidAuction(state, bidder.userId, 2000);
+  assert.throws(() => closeAuction(state, bidder.userId), /still open/);
+  state.round = 2;
+  assert.throws(() => bidAuction(state, state.players[1].userId, 2500), /closed for new bids/);
+  const before = bidder.cash;
+  closeAuction(state, bidder.userId);
+  assert.equal(tile.ownerId, bidder.userId);
+  assert.equal(bidder.cash, before - 1800);
+  assert.equal(bidder.auctionBonus, 0);
+  assert.equal(state.pendingAuction, null);
+});
+
+test("a property reserved in an auction cannot also be purchased directly", () => {
+  const state = setup();
+  const player = state.players[0];
+  const tile = state.tiles[1];
+  player.position = tile.position;
+  player.hasRolled = true;
+  startAuction(state, player.userId, tile.id);
+  assert.throws(() => buy(state, player.userId, tile.id), /under auction/);
 });
