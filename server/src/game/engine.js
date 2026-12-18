@@ -87,7 +87,7 @@ export function roll(s, userId, dice = rollDice()) {
 export function buy(s, userId, tileId) {
   const p=currentPlayer(s,userId),t=s.tiles.find(x=>x.id===tileId);
   if(!p.hasRolled) throw Error("Roll the dice first");
-  if(!t||!["property","transport"].includes(t.type)||t.ownerId||p.position!==t.position) throw Error("You can buy only the unowned property where you landed");
+  if(!t||!["property","transport"].includes(t.type)||t.ownerId||p.position!==t.position||s.pendingAuction?.tileId===tileId) throw Error("You can buy only the unowned property where you landed and not under auction");
   pay(s,p,null,t.price);t.ownerId=p.userId;p.properties.push(t.id);log(s,{type:"purchase",userId:p.userId,tileId,price:t.price});return s;
 }
 export function build(s,userId,tileId,type="house") {
