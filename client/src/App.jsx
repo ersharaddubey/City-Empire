@@ -70,7 +70,7 @@ export default function App() {
     const socket = io(SOCKET_URL, { auth: { token } });
     socketRef.current = socket;
     let chatInitialized = false;
-    socket.on("connect", () => socket.emit("room:join", { roomId: room._id }));
+    socket.on("connect", () => { chatInitialized = false; socket.emit("room:join", { roomId: room._id }); });
     socket.on("room:branch", (nextRoom) => { setRoom(nextRoom); setChatMessages(nextRoom.chat || []); });
     socket.on("room:state", (latest) => {
       if (String(latest?._id) === String(room._id)) { setRoom(latest); if (!chatInitialized) { setChatMessages(latest.chat || []); chatInitialized = true; } }
