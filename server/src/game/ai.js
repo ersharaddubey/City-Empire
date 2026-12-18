@@ -6,6 +6,29 @@ const SETTINGS = {
   hard: { reserve: 500, buyChance: 1, buildReserve: 2000 }
 };
 
+function resolveAiDebt(state, player, events) {
+  if (!player.pendingDebt) return true;
+  while (player.cash < player.pendingDebt.amount && player.loans < 10000) {
+    const remaining = 10000 - player.loans;
+    const needed = player.pendingDebt.amount - player.cash;
+    const allowed = [1000, 2000, 5000].find(n => n >= needed && n <= remaining) || [5000, 2000, 1000].find(n => n <= remaining);
+    if (!allowed) break;
+    try { takeLoan(state, player.userId, allowed); } catch { break; }
+  }
+  for (const tile of state.tiles.filter(t => t.ownerId === player.userId && !t.mortgaged && !t.level)) {
+    if (player.cash >= player.pendingDebt.amount) break;
+    try { mortgage(state, player.userId, tile.id); } catch { /* Skip ineligible assets. */ }
+  }
+  if (player.cash >= player.pendingDebt.amount) {
+    settleDebt(state, player.userId);
+    events.push({ type: "ai_debt_settled" });
+    return true;
+  }
+  declareBankruptcy(state, player.userId);
+  events.push({ type: "ai_bankruptcy" });
+  return false;
+}
+
 export function runAiTurn(state, userId, difficulty = "medium") {
   const level = SETTINGS[difficulty] ? difficulty : "medium";
   const rules = SETTINGS[level];
@@ -14,30 +37,11 @@ export function runAiTurn(state, userId, difficulty = "medium") {
   if (state.players[state.turnIndex]?.userId !== player.userId) throw new Error("It is not the AI turn");
 
   const events = [];
-  if (player.pendingDebt) {
-    while (player.cash < player.pendingDebt.amount && player.loans < 10000) {
-      const remaining = 10000 - player.loans;
-      const needed = player.pendingDebt.amount - player.cash;
-      const allowed = [1000, 2000, 5000].find(n => n >= needed && n <= remaining) || [5000, 2000, 1000].find(n => n <= remaining);
-      if (!allowed) break;
-      try { takeLoan(state, player.userId, allowed); } catch { break; }
-    }
-    for (const tile of state.tiles.filter(t => t.ownerId === player.userId && !t.mortgaged && !t.level)) {
-      if (player.cash >= player.pendingDebt.amount) break;
-      try { mortgage(state, player.userId, tile.id); } catch { /* Skip ineligible assets. */ }
-    }
-    if (player.cash >= player.pendingDebt.amount) {
-      settleDebt(state, player.userId);
-      events.push({ type: "ai_debt_settled" });
-    } else {
-      declareBankruptcy(state, player.userId);
-      events.push({ type: "ai_bankruptcy" });
-      return events;
-    }
-  }
+  if (!resolveAiDebt(state, player, events)) return events;
 
   const diceEvent = roll(state, player.userId);
   events.push(diceEvent);
+  if (!resolveAiDebt(state, player, events)) return events;
 
 
 
