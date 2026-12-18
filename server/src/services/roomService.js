@@ -5,13 +5,31 @@ import { newGameState, START_CASH } from "../game/engine.js";
 const expires = () => new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
 const code = () => crypto.randomBytes(3).toString("hex").toUpperCase();
 const removePlayer = (state, userId) => {
-  state.players = state.players.filter(p => String(p.userId) !== String(userId));
-  state.tiles = state.tiles.map(t => t.ownerId === String(userId) ? { ...t, ownerId: null, level: 0 } : t);
+  const leavingId = String(userId);
+  const currentId = state.players[state.turnIndex % Math.max(state.players.length, 1)]?.userId;
+  state.players = state.players.filter(p => String(p.userId) !== leavingId);
+  state.tiles = state.tiles.map(t => t.ownerId === leavingId
+    ? { ...t, ownerId: null, level: 0, mortgaged: false }
+    : t);
   state.players.forEach(p => {
-    p.properties = p.properties.filter(id => state.tiles.some(t => t.id === id && t.ownerId === p.userId));
-    p.businesses = p.businesses.filter(b => state.tiles.some(t => t.id === b.tileId && t.ownerId === p.userId));
+    p.properties = (p.properties || []).filter(id => state.tiles.some(t => t.id === id && t.ownerId === p.userId));
+    p.businesses = (p.businesses || []).filter(b => state.tiles.some(t => t.id === b.tileId && t.ownerId === p.userId));
   });
-  state.turnIndex = 0;
+  if (state.pendingAuction) {
+    state.pendingAuction.bids = (state.pendingAuction.bids || []).filter(b => String(b.userId) !== leavingId);
+    if (String(state.pendingAuction.highestBidder) === leavingId) {
+      const best = state.pendingAuction.bids.reduce((top, bid) => bid.amount > (top?.amount || 0) ? bid : top, null);
+      state.pendingAuction.highestBid = best?.amount || 0;
+      state.pendingAuction.highestBidder = best?.userId || null;
+    }
+  }
+  state.trades = (state.trades || []).filter(t => String(t.fromUserId) !== leavingId && String(t.toUserId) !== leavingId);
+  const nextIndex = state.players.findIndex(p => String(p.userId) === String(currentId));
+  state.turnIndex = nextIndex >= 0 ? nextIndex : 0;
+  if (state.players.length <= 1) {
+    state.phase = "finished";
+    state.winnerId = state.players[0]?.userId || null;
+  }
 };
 export async function createRoom({ board, mode, user }) {
   const members = [{ userId: user._id, seat: 0, displayName: user.username, kind: "human" }];
