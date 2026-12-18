@@ -57,7 +57,7 @@ export function runAiTurn(state, userId, difficulty = "medium") {
   const cards = [...(player.cards || [])];
   for (const card of cards) {
     if (card.effect === "cash" || card.effect === "shield" || card.effect === "extra" ||
-        card.effect === "rent2" || card.effect === "jailFree" ||
+        card.effect === "rent2" || card.effect === "jailFree" || card.effect === "transport2" ||
         (card.effect === "opponentTax" && state.players.some(p => p !== player && p.cash > 0))) {
       playCard(state, player.userId, card.id);
       events.push({ type: "ai_card", cardId: card.id });
