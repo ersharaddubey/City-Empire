@@ -67,7 +67,7 @@ export default function App() {
     socket.on("connect", () => socket.emit("room:join", { roomId: room._id }));
     socket.on("room:branch", (nextRoom) => { setRoom(nextRoom); setChatMessages(nextRoom.chat || []); });
     socket.on("room:state", (latest) => {
-      if (String(latest?._id) === String(room._id)) { setRoom(latest); setChatMessages(latest.chat || []); }
+      if (String(latest?._id) === String(room._id)) { setRoom(latest); if (!chatInitialized) { setChatMessages(latest.chat || []); chatInitialized = true; } }
     });
     socket.on("room:chat", (message) => setChatMessages(items => [...items.filter(item => item.id !== message.id), message].slice(-100)));
     socket.on("room:reaction", (reaction) => setChatReactions(items => [...items.slice(-5), reaction]));
