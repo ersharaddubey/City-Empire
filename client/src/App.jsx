@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { io } from "socket.io-client";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
-const SOCKET_URL = API.replace(/\\/api\\/?$/, "");
+const SOCKET_URL = API.replace(/\/api\/?$/, "");
 const money = (n = 0) => new Intl.NumberFormat("en-IN").format(n);
 const tilePosition = (i) => {
   if (i === 0) return [11, 11];
