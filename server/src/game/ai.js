@@ -19,8 +19,9 @@ export function runAiTurn(state, userId, difficulty = "medium") {
 
   if (player.pendingDebt) {
     while (player.cash < player.pendingDebt.amount && player.loans < 10000) {
-      const amount = Math.min(5000, 10000 - player.loans);
-      const allowed = [5000, 2000, 1000].find(n => n <= amount && player.loans + n <= 10000);
+      const remaining = 10000 - player.loans;
+      const needed = player.pendingDebt.amount - player.cash;
+      const allowed = [1000, 2000, 5000].find(n => n >= needed && n <= remaining) || [5000, 2000, 1000].find(n => n <= remaining);
       if (!allowed) break;
       try { takeLoan(state, player.userId, allowed); } catch { break; }
     }
