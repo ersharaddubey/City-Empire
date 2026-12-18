@@ -42,7 +42,7 @@ function resolveLanding(s, p, tile, dice) {
   if (tile.type === "tax") { const amount = p.taxShield ? (p.taxShield--, 0) : tile.amount; const paid = Math.min(p.cash, amount); p.cash -= paid; s.bank += paid; event.taxPaid = paid; }
   if (tile.type === "card") { const card = drawCard(); p.cards.push(card); event.card = card; applyCard(s, p, card); }
   if (tile.type === "start") { p.cash += 200; s.bank -= 200; event.startBonus = 200; }
-  if (tile.type === "jail" && tile.goToJail) { p.position = 10; p.inJail = true; p.jailTurns = 0; event.sentToJail = true; }
+  if (tile.type === "goToJail") { p.position = 10; p.inJail = true; p.jailTurns = 0; event.sentToJail = true; }
   if (tile.type === "investment") { p.cash += 500; s.bank -= 500; event.investment = 500; }
   if (tile.type === "business") event.businessOpportunity = true;
   return event;
