@@ -23,7 +23,7 @@ const log = (s, event) => { s.log.push({ ...event, at: new Date().toISOString() 
 
 export const newGameState = (board, members) => ({
   board, turnIndex: 0, round: 1, bank: 1000000, lastDice: null, phase: "playing",
-  players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false, inJail: false, jailTurns: 0, loans: 0, mortgage: [] })),
+  players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false, inJail: false, jailTurns: 0, loans: 0, mortgage: [], pendingDebt: null })),
   tiles: BOARDS[board].map(t => ({ ...t })), log: [], winnerId: null, pendingAuction: null, trades: []
 });
 export const rollDice = () => [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
@@ -40,8 +40,10 @@ function resolveLanding(s, p, tile, dice) {
     const paid = Math.min(p.cash, rent);
     p.cash -= paid; if (owner) owner.cash += paid; else s.bank += paid;
     event.rentDue = rent; event.rentPaid = paid;
+    if (paid < rent) { p.pendingDebt = { amount: rent - paid, creditorId: owner?.userId || null, reason: "rent" }; event.debtOutstanding = rent - paid; }
   } else if (["property", "transport"].includes(tile.type) && !tile.ownerId) event.purchaseAvailable = true;
-  if (tile.type === "tax") { const amount = p.taxShield ? (p.taxShield--, 0) : tile.amount; const paid = Math.min(p.cash, amount); p.cash -= paid; s.bank += paid; event.taxPaid = paid; }
+  if (tile.type === "tax") { const amount = p.taxShield ? (p.taxShield--, 0) : tile.amount; const paid = Math.min(p.cash, amount); p.cash -= paid; s.bank += paid; event.taxPaid = paid;
+    if (paid < amount) { p.pendingDebt = { amount: amount - paid, creditorId: null, reason: "tax" }; event.debtOutstanding = amount - paid; } }
   if (tile.type === "card") {
     const card = drawCard();
     if (p.cards.length < 3) { p.cards.push(card); event.card = card; }
@@ -122,6 +124,31 @@ export function repayLoan(s,userId,amount) {
  if(n<=0||n>p.loans) throw Error("Invalid repayment amount");
  pay(s,p,null,n);p.loans-=n;log(s,{type:"loan_repayment",userId:p.userId,amount:n});return s;
 }
+export function settleDebt(s,userId) {
+ const p=currentPlayer(s,userId),debt=p.pendingDebt;
+ if(!debt||debt.amount<=0) throw Error("No outstanding debt to settle");
+ if(p.cash<debt.amount) throw Error("Not enough CE to settle this debt. Take a loan, mortgage an eligible property, or declare bankruptcy.");
+ const creditor=debt.creditorId?playerOf(s,debt.creditorId):null;
+ pay(s,p,creditor,debt.amount);p.pendingDebt=null;
+ log(s,{type:"debt_settled",userId:p.userId,amount:debt.amount,creditorId:debt.creditorId});return s;
+}
+export function declareBankruptcy(s,userId) {
+ const p=currentPlayer(s,userId),debt=p.pendingDebt;
+ if(!debt) throw Error("Bankruptcy is available only when you have an unpaid debt");
+ const creditor=debt.creditorId?playerOf(s,debt.creditorId):null;
+ for(const tile of s.tiles.filter(t=>t.ownerId===p.userId)){
+   if(creditor){tile.ownerId=creditor.userId;if(!creditor.properties.includes(tile.id))creditor.properties.push(tile.id);}
+   else tile.ownerId=null;
+   tile.level=0;tile.mortgaged=false;
+ }
+ if(creditor){creditor.cash+=p.cash;creditor.loans+=(p.loans||0);creditor.businesses.push(...(p.businesses||[]));}
+ p.cash=0;p.loans=0;p.properties=[];p.businesses=[];p.mortgage=[];p.cards=[];p.pendingDebt=null;p.bankrupt=true;
+ log(s,{type:"bankruptcy",userId:p.userId,creditorId:creditor?.userId||null});
+ const alive=s.players.filter(x=>!x.bankrupt);
+ if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
+ else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex)s.round++;s.turnIndex=next;}
+ return s;
+}
 export function startAuction(s,userId,tileId) {
  currentPlayer(s,userId);
  const t=s.tiles.find(x=>x.id===tileId);
@@ -163,7 +190,7 @@ export function playCard(s,userId,cardId) {
  const [c]=p.cards.splice(i,1);applyCard(s,p,c);log(s,{type:"card",userId:p.userId,card:c.name});return s;
 }
 export function finishTurn(s,userId) {
- const p=currentPlayer(s,userId);if(!p.hasRolled)throw Error("Roll the dice before ending your turn");
+ const p=currentPlayer(s,userId);if(p.pendingDebt)throw Error("Settle your outstanding debt or declare bankruptcy before ending your turn");if(!p.hasRolled)throw Error("Roll the dice before ending your turn");
  p.businesses.forEach(b=>{const fee=Math.min(p.cash,b.maintenance||0);p.cash-=fee;s.bank+=fee;});
  if(p.cash<0)p.cash=0;
  if(p.cash===0&&p.loans>0){p.bankrupt=true;p.properties.forEach(id=>{const t=s.tiles.find(x=>x.id===id);if(t){t.ownerId=null;t.level=0;t.mortgaged=false;}});p.properties=[];p.businesses=[];}
