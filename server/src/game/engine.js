@@ -34,13 +34,19 @@ function resolveLanding(s, p, tile, dice) {
     const owner = playerOf(s, tile.ownerId);
     const multiplier = RENT_MULTIPLIERS[Math.min(tile.level || 0, 4)];
     const groupOwned = tile.group && s.tiles.filter(t => t.group === tile.group && t.type === "property").every(t => t.ownerId === tile.ownerId);
-    const rent = Math.round(tile.rent * multiplier * (groupOwned ? 2 : 1));
+    const rentBonus = owner?.rentBonus || 1;
+    const rent = Math.round(tile.rent * multiplier * (groupOwned ? 2 : 1) * rentBonus);
+    if (owner?.rentBonus) owner.rentBonus = 1;
     const paid = Math.min(p.cash, rent);
     p.cash -= paid; if (owner) owner.cash += paid; else s.bank += paid;
     event.rentDue = rent; event.rentPaid = paid;
   } else if (["property", "transport"].includes(tile.type) && !tile.ownerId) event.purchaseAvailable = true;
   if (tile.type === "tax") { const amount = p.taxShield ? (p.taxShield--, 0) : tile.amount; const paid = Math.min(p.cash, amount); p.cash -= paid; s.bank += paid; event.taxPaid = paid; }
-  if (tile.type === "card") { const card = drawCard(); p.cards.push(card); event.card = card; applyCard(s, p, card); }
+  if (tile.type === "card") {
+    const card = drawCard();
+    if (p.cards.length < 3) { p.cards.push(card); event.card = card; }
+    else event.cardDiscarded = card.name;
+  }
   if (tile.type === "start") { p.cash += 200; s.bank -= 200; event.startBonus = 200; }
   if (tile.type === "goToJail") { p.position = 10; p.inJail = true; p.jailTurns = 0; event.sentToJail = true; }
   if (tile.type === "investment") { p.cash += 500; s.bank -= 500; event.investment = 500; }
@@ -52,7 +58,7 @@ function applyCard(s, p, c) {
   else if (c.effect === "shield") p.taxShield++;
   else if (c.effect === "extra") p.extraTurn = true;
   else if (c.effect === "opponentTax") s.players.filter(x => x !== p && !x.bankrupt).forEach(x => { const n = Math.min(x.cash, c.value); x.cash -= n; p.cash += n; });
-  else if (c.effect === "rent2") p.rentDiscount = .5;
+  else if (c.effect === "rent2") p.rentBonus = 2;
   else if (c.effect === "transport2") p.cash += 500;
   else if (c.effect === "auction") p.auctionBonus = c.value;
   else if (c.effect === "jailFree") p.jailFree = true;
@@ -163,6 +169,7 @@ export function finishTurn(s,userId) {
  if(p.cash===0&&p.loans>0){p.bankrupt=true;p.properties.forEach(id=>{const t=s.tiles.find(x=>x.id===id);if(t){t.ownerId=null;t.level=0;t.mortgaged=false;}});p.properties=[];p.businesses=[];}
  p.hasRolled=false;const alive=s.players.filter(x=>!x.bankrupt);
  if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
+ else if (p.extraTurn) { p.extraTurn = false; log(s,{type:"extra_turn",userId:p.userId}); }
  else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex)s.round++;s.turnIndex=next;}
  log(s,{type:"turn_end",userId:p.userId,round:s.round});return s;
 }
