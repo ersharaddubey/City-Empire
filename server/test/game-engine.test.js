@@ -57,6 +57,7 @@ test("auction transfers an unowned asset to the winning bidder", () => {
   const state = fresh();
   startAuction(state, "player-1", "india-1");
   bidAuction(state, "player-2", 1800);
+  state.round = 2;
   closeAuction(state, "player-1");
   assert.equal(state.tiles.find(t => t.id === "india-1").ownerId, "player-2");
   assert.equal(state.players[1].cash, 13200);
