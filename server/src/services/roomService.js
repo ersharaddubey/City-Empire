@@ -68,7 +68,7 @@ export async function quitAndClone(id, userId) {
       const quitter = active.find(m => String(m.userId) === String(userId));
       if (!quitter) throw Error("No active membership");
       const survivors = active.filter(m => String(m.userId) !== String(userId));
-      parent.lastActivityAt = new Date(); parent.expiresAt = expires();
+      parent.lastActivityAt = new Date(); parent.expiresAt = expires(); parent.version++;
       if (!survivors.length) { await parent.save({ session }); return; }
       const childState = JSON.parse(JSON.stringify(parent.state));
       for (const member of survivors) { member.status = "left"; removePlayer(parent.state, String(member.userId)); }
