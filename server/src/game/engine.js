@@ -2,102 +2,167 @@ import { BOARDS } from "./boards.js";
 import { drawCard } from "./cards.js";
 
 export const START_CASH = 15000;
-const RENT_LEVELS = [1, 2, 4, 7, 10];
-export const newGameState = (board, members) => ({
-  board, turnIndex: 0, round: 1, bank: 1000000, lastDice: null,
-  players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false })),
-  tiles: BOARDS[board].map(t => ({ ...t })), log: [], winnerId: null
-});
-export const rollDice = () => [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
-const activePlayer = (state, userId) => {
-  const p = state.players[state.turnIndex % state.players.length];
-  if (!p || p.userId !== String(userId)) throw Error("It is not your turn");
+const RENT_MULTIPLIERS = [1, 2, 4, 7, 10];
+const BUSINESS_TYPES = ["house", "hotel", "mall", "factory", "airport", "port", "hospital", "entertainment"];
+const playerOf = (s, id) => s.players.find(p => p.userId === String(id));
+const currentPlayer = (s, id) => {
+  const p = s.players[s.turnIndex % s.players.length];
+  if (!p || p.userId !== String(id)) throw Error("It is not your turn");
   if (p.bankrupt) throw Error("This player is bankrupt");
   return p;
 };
-export function roll(state, userId, dice = rollDice()) {
-  const p = activePlayer(state, userId);
-  if (!Array.isArray(dice) || dice.length !== 2 || dice.some(n => !Number.isInteger(n) || n < 1 || n > 6)) throw Error("Invalid dice");
+const pay = (s, from, to, amount) => {
+  const n = Math.max(0, Math.floor(amount));
+  if (!Number.isFinite(n) || from.cash < n) throw Error("Insufficient CE balance");
+  from.cash -= n;
+  if (to) to.cash += n; else s.bank += n;
+  return n;
+};
+const log = (s, event) => { s.log.push({ ...event, at: new Date().toISOString() }); if (s.log.length > 150) s.log.shift(); };
+
+export const newGameState = (board, members) => ({
+  board, turnIndex: 0, round: 1, bank: 1000000, lastDice: null, phase: "playing",
+  players: members.map(m => ({ userId: String(m.userId), name: m.displayName || "Player", seat: m.seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false, inJail: false, jailTurns: 0, loans: 0, mortgage: [] })),
+  tiles: BOARDS[board].map(t => ({ ...t })), log: [], winnerId: null, pendingAuction: null, trades: []
+});
+export const rollDice = () => [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+
+function resolveLanding(s, p, tile, dice) {
+  const event = { type: "roll", userId: p.userId, dice, tile: tile.name, position: p.position };
+  if (["property", "transport"].includes(tile.type) && tile.ownerId && tile.ownerId !== p.userId && !tile.mortgaged) {
+    const owner = playerOf(s, tile.ownerId);
+    const multiplier = RENT_MULTIPLIERS[Math.min(tile.level || 0, 4)];
+    const groupOwned = tile.group && s.tiles.filter(t => t.group === tile.group && t.type === "property").every(t => t.ownerId === tile.ownerId);
+    const rent = Math.round(tile.rent * multiplier * (groupOwned ? 2 : 1));
+    const paid = Math.min(p.cash, rent);
+    p.cash -= paid; if (owner) owner.cash += paid; else s.bank += paid;
+    event.rentDue = rent; event.rentPaid = paid;
+  } else if (["property", "transport"].includes(tile.type) && !tile.ownerId) event.purchaseAvailable = true;
+  if (tile.type === "tax") { const amount = p.taxShield ? (p.taxShield--, 0) : tile.amount; const paid = Math.min(p.cash, amount); p.cash -= paid; s.bank += paid; event.taxPaid = paid; }
+  if (tile.type === "card") { const card = drawCard(); p.cards.push(card); event.card = card; applyCard(s, p, card); }
+  if (tile.type === "start") { p.cash += 200; s.bank -= 200; event.startBonus = 200; }
+  if (tile.type === "jail" && tile.goToJail) { p.position = 10; p.inJail = true; p.jailTurns = 0; event.sentToJail = true; }
+  if (tile.type === "investment") { p.cash += 500; s.bank -= 500; event.investment = 500; }
+  if (tile.type === "business") event.businessOpportunity = true;
+  return event;
+}
+function applyCard(s, p, c) {
+  if (c.effect === "cash") { p.cash += c.value; s.bank -= c.value; }
+  else if (c.effect === "shield") p.taxShield++;
+  else if (c.effect === "extra") p.extraTurn = true;
+  else if (c.effect === "opponentTax") s.players.filter(x => x !== p && !x.bankrupt).forEach(x => { const n = Math.min(x.cash, c.value); x.cash -= n; p.cash += n; });
+  else if (c.effect === "rent2") p.rentDiscount = .5;
+  else if (c.effect === "transport2") p.cash += 500;
+  else if (c.effect === "auction") p.auctionBonus = c.value;
+  else if (c.effect === "jailFree") p.jailFree = true;
+  else if (c.effect === "repair") { const fee = p.businesses.reduce((n,b) => n + b.level * 100, 0); pay(s,p,null,Math.min(p.cash,fee)); }
+}
+export function roll(s, userId, dice = rollDice()) {
+  const p = currentPlayer(s, userId);
   if (p.hasRolled) throw Error("You have already rolled this turn");
+  if (p.inJail) {
+    if (p.jailFree) { p.jailFree = false; p.inJail = false; }
+    else if (p.jailTurns >= 2) { pay(s,p,null,500); p.inJail = false; }
+    else if (dice[0] !== dice[1]) { p.jailTurns++; p.hasRolled = true; log(s,{type:"jail",userId:p.userId,jailTurns:p.jailTurns}); return {type:"jail",dice,message:"You are still in jail. Roll doubles or pay 500 CE."}; }
+    else p.inJail = false;
+  }
+  if (!Array.isArray(dice) || dice.length !== 2 || dice.some(n => !Number.isInteger(n) || n < 1 || n > 6)) throw Error("Invalid dice");
   p.hasRolled = true;
   const total = dice[0] + dice[1], old = p.position;
   p.position = (old + total) % 40;
-  if (p.position < old) { p.cash += 200; state.bank -= 200; }
-  state.lastDice = dice;
-  const t = state.tiles[p.position];
-  const event = { type: "roll", userId: p.userId, dice, total, tile: t.name, position: p.position };
-  if (["property", "transport"].includes(t.type) && t.ownerId && t.ownerId !== p.userId) {
-    const rent = Math.round(t.rent * RENT_LEVELS[Math.min(t.level || 0, 4)] * (p.rentDiscount || 1));
-    const owner = state.players.find(x => x.userId === t.ownerId);
-    const paid = Math.min(p.cash, rent);
-    p.cash -= paid;
-    if (owner) owner.cash += paid; else state.bank += paid;
-    event.rentPaid = paid;
-  } else if (["property", "transport"].includes(t.type) && !t.ownerId) event.purchaseAvailable = true;
-  if (t.type === "tax") {
-    if (p.taxShield) p.taxShield--;
-    else { const paid = Math.min(p.cash, t.amount); p.cash -= paid; state.bank += paid; event.taxPaid = paid; }
-  }
-  if (t.type === "card") { const c = drawCard(); p.cards.push(c); if (p.cards.length > 3) p.cards.shift(); event.card = c; }
-  state.log.push(event);
-  return event;
+  if (old + total >= 40) { p.cash += 200; s.bank -= 200; }
+  s.lastDice = dice;
+  const event = resolveLanding(s,p,s.tiles[p.position],dice);
+  event.total = total; log(s,event); return event;
 }
-export function buy(state, userId, tileId) {
-  const p = activePlayer(state, userId), t = state.tiles.find(x => x.id === tileId);
-  if (!p.hasRolled) throw Error("Roll the dice before buying");
-  if (!t || !["property", "transport"].includes(t.type) || t.ownerId || p.position !== t.position) throw Error("You can buy only an unowned city where you landed");
-  if (p.cash < t.price) throw Error("Insufficient cash");
-  p.cash -= t.price; state.bank += t.price; t.ownerId = p.userId; p.properties.push(t.id);
-  state.log.push({ type: "purchase", userId: p.userId, tileId: t.id, price: t.price });
-  return state;
+export function buy(s, userId, tileId) {
+  const p=currentPlayer(s,userId),t=s.tiles.find(x=>x.id===tileId);
+  if(!p.hasRolled) throw Error("Roll the dice first");
+  if(!t||!["property","transport"].includes(t.type)||t.ownerId||p.position!==t.position) throw Error("You can buy only the unowned property where you landed");
+  pay(s,p,null,t.price);t.ownerId=p.userId;p.properties.push(t.id);log(s,{type:"purchase",userId:p.userId,tileId,price:t.price});return s;
 }
-export function build(state, userId, tileId, type = "hotel") {
-  const p = activePlayer(state, userId), t = state.tiles.find(x => x.id === tileId);
-  if (!p.hasRolled) throw Error("Roll the dice before building");
-  if (!t || t.ownerId !== p.userId || !["property", "transport"].includes(t.type)) throw Error("You must own this city before building");
-  const allowed = ["hotel", "mall", "factory", "airport", "port", "hospital", "entertainment"];
-  if (!allowed.includes(type)) throw Error("Invalid business type");
-  if ((t.level || 0) >= 4) throw Error("This city is fully developed");
-  const cost = 1000 + (t.level || 0) * 1200;
-  if (p.cash < cost) throw Error("Insufficient cash");
-  p.cash -= cost; state.bank += cost; t.level = (t.level || 0) + 1;
-  const existing = p.businesses.find(b => b.tileId === tileId);
-  if (existing) { existing.level = t.level; existing.maintenance = 100 * t.level; existing.type = type; }
-  else p.businesses.push({ tileId, type, level: t.level, maintenance: 100 * t.level });
-  state.log.push({ type: "business", userId: p.userId, tileId, businessType: type, level: t.level, cost });
-  return state;
+export function build(s,userId,tileId,type="house") {
+  const p=currentPlayer(s,userId),t=s.tiles.find(x=>x.id===tileId);
+  if(!t||t.ownerId!==p.userId||t.type!=="property"||t.mortgaged) throw Error("You must own an unmortgaged city");
+  const group=s.tiles.filter(x=>x.group===t.group&&x.type==="property");
+  if(!group.length||!group.every(x=>x.ownerId===p.userId)) throw Error("Own every city in this colour group before building");
+  if(!BUSINESS_TYPES.includes(type)) throw Error("Invalid building type");
+  if((t.level||0)>=4) throw Error("This city is fully developed");
+  const cost=Math.round(t.price*(type==="house"?.5: type==="hotel"?1.5:.8));
+  pay(s,p,null,cost);t.level=(t.level||0)+1;
+  const b=p.businesses.find(x=>x.tileId===tileId);
+  if(b){b.level=t.level;b.type=t.level===4?"hotel":type;}else p.businesses.push({tileId,type,level:t.level,maintenance:100*t.level});
+  log(s,{type:"build",userId:p.userId,tileId,businessType:type,level:t.level,cost});return s;
 }
-export function playCard(state, userId, cardId) {
-  const p = activePlayer(state, userId), i = p.cards.findIndex(c => c.id === cardId);
-  if (i < 0) throw Error("Card not found");
-  const [c] = p.cards.splice(i, 1);
-  if (c.effect === "cash") { p.cash += c.value; state.bank -= c.value; }
-  if (c.effect === "shield") p.taxShield++;
-  if (c.effect === "extra") p.extraTurn = true;
-  if (c.effect === "opponentTax") state.players.filter(x => x !== p && !x.bankrupt).forEach(x => { const paid = Math.min(x.cash, c.value); x.cash -= paid; p.cash += paid; });
-  if (c.effect === "rent2") p.rentDiscount = 0.5;
-  if (c.effect === "transport2") p.cash += 500;
-  if (c.effect === "auction") p.auctionBonus = c.value;
-  state.log.push({ type: "card", userId: p.userId, card: c.name });
-  return state;
+export function mortgage(s,userId,tileId) {
+ const p=currentPlayer(s,userId),t=s.tiles.find(x=>x.id===tileId);
+ if(!t||t.ownerId!==p.userId||t.mortgaged||t.level) throw Error("Only an undeveloped owned property can be mortgaged");
+ t.mortgaged=true;const value=Math.floor(t.price*.5);p.cash+=value;s.bank-=value;p.mortgage.push(tileId);log(s,{type:"mortgage",userId:p.userId,tileId,value});return s;
 }
-export function finishTurn(state, userId) {
-  const p = activePlayer(state, userId);
-  if (!p.hasRolled) throw Error("Roll the dice before ending your turn");
-  p.businesses.forEach(b => { const fee = Math.min(p.cash, b.maintenance); p.cash -= fee; state.bank += fee; });
-  if (p.cash <= 0) p.bankrupt = true;
-  if (!p.extraTurn) {
-    p.hasRolled = false;
-    let next = state.turnIndex, checked = 0;
-    do { next = (next + 1) % state.players.length; checked++; } while (state.players[next]?.bankrupt && checked < state.players.length);
-    state.turnIndex = next;
-  } else { p.extraTurn = false; p.hasRolled = false; }
-  if (state.turnIndex === 0) state.round++;
-  const alive = state.players.filter(x => !x.bankrupt);
-  if (alive.length === 1) state.winnerId = alive[0].userId;
-  return state;
+export function redeemMortgage(s,userId,tileId) {
+ const p=currentPlayer(s,userId),t=s.tiles.find(x=>x.id===tileId);
+ if(!t||t.ownerId!==p.userId||!t.mortgaged) throw Error("Property is not mortgaged to you");
+ const cost=Math.ceil(t.price*.55);pay(s,p,null,cost);t.mortgaged=false;p.mortgage=p.mortgage.filter(x=>x!==tileId);log(s,{type:"redeem",userId:p.userId,tileId,cost});return s;
 }
-export const score = (p, tiles) => p.cash + p.properties.reduce((n, id) => {
-  const t = tiles.find(x => x.id === id);
-  return n + (t?.price || 0) * (1 + (t?.level || 0) * .5);
-}, 0);
+export function takeLoan(s,userId,amount) {
+ const p=currentPlayer(s,userId),n=Math.floor(amount);
+ if(![1000,2000,5000].includes(n)) throw Error("Choose a 1,000, 2,000 or 5,000 CE loan");
+ if(p.loans+n>10000) throw Error("Loan limit is 10,000 CE");
+ p.cash+=n;s.bank-=n;p.loans+=n;log(s,{type:"loan",userId:p.userId,amount:n});return s;
+}
+export function repayLoan(s,userId,amount) {
+ const p=currentPlayer(s,userId),n=Math.floor(amount);
+ if(n<=0||n>p.loans) throw Error("Invalid repayment amount");
+ pay(s,p,null,n);p.loans-=n;log(s,{type:"loan_repayment",userId:p.userId,amount:n});return s;
+}
+export function startAuction(s,userId,tileId) {
+ currentPlayer(s,userId);
+ const t=s.tiles.find(x=>x.id===tileId);
+ if(!t||t.ownerId||!["property","transport"].includes(t.type)||s.pendingAuction) throw Error("This property cannot be auctioned now");
+ s.pendingAuction={tileId,highestBid:0,highestBidder:null,endsAfterRound:s.round+1,bids:[]};log(s,{type:"auction_started",tileId,userId});return s;
+}
+export function bidAuction(s,userId,amount) {
+ const p=playerOf(s,userId),a=s.pendingAuction;
+ if(!p||p.bankrupt||!a) throw Error("No active auction");
+ const n=Math.floor(amount);
+ if(n<=a.highestBid||n>p.cash) throw Error("Bid must exceed the current bid and fit your cash balance");
+ a.highestBid=n;a.highestBidder=p.userId;a.bids.push({userId:p.userId,amount:n});log(s,{type:"auction_bid",userId:p.userId,amount:n});return s;
+}
+export function closeAuction(s,userId) {
+ currentPlayer(s,userId);const a=s.pendingAuction;if(!a) throw Error("No active auction");
+ if(a.highestBidder){const p=playerOf(s,a.highestBidder),t=s.tiles.find(x=>x.id===a.tileId);pay(s,p,null,a.highestBid);t.ownerId=p.userId;p.properties.push(t.id);}
+ log(s,{type:"auction_closed",tileId:a.tileId,winnerId:a.highestBidder,amount:a.highestBid});s.pendingAuction=null;return s;
+}
+export function proposeTrade(s,userId,offer) {
+ const from=playerOf(s,userId),to=playerOf(s,offer.toUserId);
+ if(!from||!to||from===to||to.bankrupt) throw Error("Invalid trade partner");
+ const give=(offer.giveProperties||[]),take=(offer.takeProperties||[]);
+ if(give.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===from.userId))||take.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===to.userId))) throw Error("Trade includes property you do not own");
+ const trade={id:crypto.randomUUID(),fromUserId:from.userId,toUserId:to.userId,giveProperties:give,takeProperties:take,giveCash:Math.max(0,Math.floor(offer.giveCash||0)),takeCash:Math.max(0,Math.floor(offer.takeCash||0)),status:"pending"};
+ if(from.cash<trade.giveCash||to.cash<trade.takeCash) throw Error("Insufficient cash for trade");
+ s.trades.push(trade);log(s,{type:"trade_proposed",tradeId:trade.id});return trade;
+}
+export function respondTrade(s,userId,tradeId,accept) {
+ const tr=s.trades.find(x=>x.id===tradeId&&x.status==="pending");
+ if(!tr||tr.toUserId!==String(userId)) throw Error("Trade not found");
+ tr.status=accept?"accepted":"rejected";
+ if(accept){const a=playerOf(s,tr.fromUserId),b=playerOf(s,tr.toUserId);pay(s,a,b,tr.giveCash);pay(s,b,a,tr.takeCash);
+ for(const id of tr.giveProperties){const t=s.tiles.find(x=>x.id===id);t.ownerId=b.userId;a.properties=a.properties.filter(x=>x!==id);b.properties.push(id);}
+ for(const id of tr.takeProperties){const t=s.tiles.find(x=>x.id===id);t.ownerId=a.userId;b.properties=b.properties.filter(x=>x!==id);a.properties.push(id);}}
+ log(s,{type:"trade_"+tr.status,tradeId});return tr;
+}
+export function playCard(s,userId,cardId) {
+ const p=currentPlayer(s,userId),i=p.cards.findIndex(c=>c.id===cardId);if(i<0)throw Error("Card not found");
+ const [c]=p.cards.splice(i,1);applyCard(s,p,c);log(s,{type:"card",userId:p.userId,card:c.name});return s;
+}
+export function finishTurn(s,userId) {
+ const p=currentPlayer(s,userId);if(!p.hasRolled)throw Error("Roll the dice before ending your turn");
+ p.businesses.forEach(b=>{const fee=Math.min(p.cash,b.maintenance||0);p.cash-=fee;s.bank+=fee;});
+ if(p.cash<0)p.cash=0;
+ if(p.cash===0&&p.loans>0){p.bankrupt=true;p.properties.forEach(id=>{const t=s.tiles.find(x=>x.id===id);if(t){t.ownerId=null;t.level=0;t.mortgaged=false;}});p.properties=[];p.businesses=[];}
+ p.hasRolled=false;const alive=s.players.filter(x=>!x.bankrupt);
+ if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
+ else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex)s.round++;s.turnIndex=next;}
+ log(s,{type:"turn_end",userId:p.userId,round:s.round});return s;
+}
+export const score=(p,tiles)=>p.cash-p.loans+p.properties.reduce((n,id)=>{const t=tiles.find(x=>x.id===id);return n+(t?.mortgaged?0:(t?.price||0)*(1+(t?.level||0)*.5));},0);
