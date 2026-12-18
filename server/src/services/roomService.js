@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import Room from "../models/Room.js";
-import { newGameState, START_CASH } from "../game/engine.js";
+import { newGameState } from "../game/engine.js";
 const expires = () => new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
 const code = () => crypto.randomBytes(3).toString("hex").toUpperCase();
 const removePlayer = (state, userId) => {
@@ -50,7 +50,8 @@ export async function joinRoom(roomCode, user) {
   // Preserve the running match. A new/rejoining player is appended; existing balances,
   // ownership, turn and tile state are never reset by a room join.
   const statePlayer = room.state.players.find(p => String(p.userId) === String(user._id));
-  if (!statePlayer) room.state.players.push({ userId: String(user._id), name: user.username || "Player", seat, cash: START_CASH, position: 0, properties: [], businesses: [], cards: [], taxShield: 0, bankrupt: false });
+  if (!statePlayer) room.state.players.push(newGameState(room.board, [{ userId: user._id, displayName: user.username || "Player", seat }], room.matchLength).players[0]);
+  if (room.state.players.length >= 2) room.state.phase = "playing";
   room.status = "active";
   room.lastActivityAt = new Date(); room.expiresAt = expires(); room.version++;
   await room.save();
