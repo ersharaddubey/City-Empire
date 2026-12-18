@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score } from "../src/game/engine.js";
+
+const setup = () => {
+  const members = [
+    { userId: "player-a", displayName: "A", seat: 0 },
+    { userId: "player-b", displayName: "B", seat: 1 }
+  ];
+  return newGameState("india", members);
+};
+
+test("both boards contain exactly 40 unique ordered tiles", async () => {
+  const { BOARDS } = await import("../src/game/boards.js");
+  for (const key of ["india", "world"]) {
+    assert.equal(BOARDS[key].length, 40);
+    assert.deepEqual(BOARDS[key].map((tile, index) => tile.position), Array.from({ length: 40 }, (_, i) => i));
+    assert.equal(new Set(BOARDS[key].map(tile => tile.id)).size, 40);
+  }
+});
+
+test("new match starts each player with 15,000 CE and a clean turn", () => {
+  const state = setup();
+  assert.equal(state.players[0].cash, 15000);
+  assert.equal(state.players[1].cash, 15000);
+  assert.equal(state.turnIndex, 0);
+  assert.equal(state.round, 1);
+});
+
+test("passing START awards exactly 200 CE", () => {
+  const state = setup();
+  const player = state.players[0];
+  player.position = 39;
+  const before = player.cash;
+  roll(state, "player-a", [1, 1]);
+  assert.equal(player.position, 1);
+  assert.equal(player.cash, before + 200);
+});
+
+test("a player cannot roll twice in one turn", () => {
+  const state = setup();
+  roll(state, "player-a", [1, 2]);
+  assert.throws(() => roll(state, "player-a", [2, 3]), /already rolled/);
+});
+
+test("only the active player can roll", () => {
+  const state = setup();
+  assert.throws(() => roll(state, "player-b", [1, 2]), /not your turn/i);
+});
+
+test("property purchase requires landing on the unowned property", () => {
+  const state = setup();
+  const player = state.players[0];
+  player.position = 2;
+  player.hasRolled = true;
+  const tile = state.tiles[2];
+  const before = player.cash;
+  buy(state, "player-a", tile.id);
+  assert.equal(tile.ownerId, "player-a");
+  assert.equal(player.cash, before - tile.price);
+  assert.ok(player.properties.includes(tile.id));
+});
+
+test("mortgage and redemption update cash and ownership consistently", () => {
+  const state = setup();
+  const player = state.players[0];
+  const tile = state.tiles.find(t => t.type === "property");
+  tile.ownerId = player.userId;
+  player.properties.push(tile.id);
+  const before = player.cash;
+  mortgage(state, player.userId, tile.id);
+  assert.equal(tile.mortgaged, true);
+  assert.equal(player.cash, before + Math.floor(tile.price * 0.5));
+  const afterMortgage = player.cash;
+  redeemMortgage(state, player.userId, tile.id);
+  assert.equal(tile.mortgaged, false);
+  assert.equal(player.cash, afterMortgage - Math.ceil(tile.price * 0.55));
+  assert.deepEqual(player.mortgage, []);
+});
+
+test("loan limits and repayments are enforced", () => {
+  const state = setup();
+  takeLoan(state, "player-a", 5000);
+  takeLoan(state, "player-a", 5000);
+  assert.equal(state.players[0].loans, 10000);
+  assert.throws(() => takeLoan(state, "player-a", 1000), /limit/i);
+  repayLoan(state, "player-a", 2500);
+  assert.equal(state.players[0].loans, 7500);
+  assert.throws(() => repayLoan(state, "player-a", 8000), /invalid/i);
+});
+
+test("net worth deducts debt and excludes mortgaged property value", () => {
+  const state = setup();
+  const player = state.players[0];
+  const tile = state.tiles.find(t => t.type === "property");
+  tile.ownerId = player.userId;
+  player.properties.push(tile.id);
+  player.loans = 1000;
+  const expected = player.cash - 1000 + tile.price;
+  assert.equal(score(player, state.tiles), expected);
+  tile.mortgaged = true;
+  assert.equal(score(player, state.tiles), player.cash - 1000);
+});
