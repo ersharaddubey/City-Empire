@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import mongoose from "mongoose";
 import Room from "../models/Room.js";
 import User from "../models/User.js";
-import { newGameState } from "../game/engine.js";
+import { newGameState, score } from "../game/engine.js";
 const expires = () => new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
 const code = () => crypto.randomBytes(3).toString("hex").toUpperCase();
 const removePlayer = (state, userId) => {
@@ -127,21 +127,31 @@ export async function saveRoom(room, action) {
   if (newlyFinished) {
     const humans = room.members.filter(member => member.kind === "human");
     await Promise.all(humans.map(async member => {
-      const user = await User.findById(member.userId).select("rating");
+      const user = await User.findById(member.userId).select("rating gamesPlayed gamesWon achievements");
       if (!user) return;
       const playerId = String(member.userId);
-      const opponents = room.state.players.filter(player => String(player.userId) !== playerId);
+      const player = room.state.players.find(item => String(item.userId) === playerId);
+      const opponents = room.state.players.filter(item => String(item.userId) !== playerId);
       const opponentRating = opponents.length
-        ? opponents.reduce((sum, player) => sum + (Number(player.rating) || 1000), 0) / opponents.length
+        ? opponents.reduce((sum, item) => sum + (Number(item.rating) || 1000), 0) / opponents.length
         : 1000;
       const rating = Number(user.rating) || 1000;
       const expected = 1 / (1 + Math.pow(10, (opponentRating - rating) / 400));
       const actual = String(room.state.winnerId) === playerId ? 1 : 0;
       const nextRating = Math.max(100, Math.round(rating + 24 * (actual - expected)));
-      await User.updateOne(
-        { _id: member.userId },
-        { $set: { rating: nextRating }, $inc: { gamesPlayed: 1, gamesWon: actual ? 1 : 0 } }
-      );
+      const netWorth = player ? score(player, room.state.tiles) : 0;
+      const unlocked = [];
+      if (!user.gamesPlayed) unlocked.push("first_match");
+      if (actual && !user.gamesWon) unlocked.push("first_victory");
+      if (netWorth >= 30000) unlocked.push("empire_builder");
+      if ((player?.properties?.length || 0) >= 5) unlocked.push("property_collector");
+      if (player && !player.loans && !player.pendingDebt) unlocked.push("debt_free");
+      const update = {
+        $set: { rating: nextRating },
+        $inc: { gamesPlayed: 1, gamesWon: actual ? 1 : 0 }
+      };
+      if (unlocked.length) update.$addToSet = { achievements: { $each: unlocked } };
+      await User.updateOne({ _id: member.userId }, update);
     }));
   }
   return room;
