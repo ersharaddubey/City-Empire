@@ -69,7 +69,7 @@ test("Hard AI buys an affordable landing property while Easy AI may decline", ()
     }
     return tile.ownerId;
   };
-  assert.equal(runDifficulty("easy"), null);
+  assert.equal(runDifficulty("easy"), undefined);
   assert.equal(runDifficulty("hard"), "bot");
 });
 
