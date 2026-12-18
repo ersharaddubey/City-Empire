@@ -176,7 +176,8 @@ export function proposeTrade(s,userId,offer) {
  const give=[...new Set(offer.giveProperties||[])],take=[...new Set(offer.takeProperties||[])];
  if(give.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===from.userId))||take.some(id=>!s.tiles.some(t=>t.id===id&&t.ownerId===to.userId))) throw Error("Trade includes property you do not own");
  const trade={id:crypto.randomUUID(),fromUserId:from.userId,toUserId:to.userId,giveProperties:give,takeProperties:take,giveCash:Math.max(0,Math.floor(offer.giveCash||0)),takeCash:Math.max(0,Math.floor(offer.takeCash||0)),status:"pending"};
- if(from.cash<trade.giveCash||to.cash<trade.takeCash) throw Error("Insufficient cash for trade");\n if(!give.length&&!take.length&&!trade.giveCash&&!trade.takeCash) throw Error("Trade offer must include cash or property");
+ if(from.cash<trade.giveCash||to.cash<trade.takeCash) throw Error("Insufficient cash for trade");
+ if(!give.length&&!take.length&&!trade.giveCash&&!trade.takeCash) throw Error("Trade offer must include cash or property");
  s.trades.push(trade);log(s,{type:"trade_proposed",tradeId:trade.id});return trade;
 }
 export function respondTrade(s,userId,tradeId,accept) {
