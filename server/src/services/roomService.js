@@ -31,9 +31,9 @@ const removePlayer = (state, userId) => {
     state.winnerId = state.players[0]?.userId || null;
   }
 };
-export async function createRoom({ board, mode, user }) {
+export async function createRoom({ board, mode, matchLength = "classic", user }) {
   const members = [{ userId: user._id, seat: 0, displayName: user.username, kind: "human" }];
-  const room = new Room({ roomCode: code(), matchId: crypto.randomUUID(), board, mode, branchId: crypto.randomUUID(), members, state: newGameState(board, members), expiresAt: expires() });
+  const room = new Room({ roomCode: code(), matchId: crypto.randomUUID(), board, mode, branchId: crypto.randomUUID(), members, matchLength, state: newGameState(board, members, matchLength), expiresAt: expires() });
   await room.save();
   return room;
 }
@@ -76,7 +76,7 @@ export async function quitAndClone(id, userId) {
       parent.status = "active";
       await parent.save({ session });
       child = new Room({
-        roomCode: code(), matchId: parent.matchId, board: parent.board, mode: parent.mode, status: "active",
+        roomCode: code(), matchId: parent.matchId, board: parent.board, mode: parent.mode, matchLength: parent.matchLength, status: "active",
         parentRoomId: parent._id, branchId: crypto.randomUUID(), branchDepth: parent.branchDepth + 1,
         members: survivors.map(m => ({ userId: m.userId, seat: m.seat, displayName: m.displayName, kind: m.kind, status: "active" })),
         state: childState, version: parent.version + 1, lastActivityAt: new Date(), expiresAt: expires(),
