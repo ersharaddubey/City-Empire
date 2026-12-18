@@ -39,7 +39,7 @@ const corsOptions = {
   },
   credentials: true,
   methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"]
+  allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID"]
 };
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
