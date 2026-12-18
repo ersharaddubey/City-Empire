@@ -85,12 +85,11 @@ io.on("connection", socket => {
       if (!room || !room.members.some(m => String(m.userId) === socket.user.sub && m.status === "active")) return socket.emit("game:error", { message: "Not an active room member." });
       const user = await User.findById(socket.user.sub).select("username");
       const entry = { id: randomUUID(), userId: socket.user.sub, username: user?.username || "Player", message: text, createdAt: new Date() };
-      room.chat = room.chat || [];
-      room.chat.push(entry);
-      if (room.chat.length > 100) room.chat = room.chat.slice(-100);
-      room.lastActivityAt = new Date();
-      room.expiresAt = new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
-      await room.save();
+      const expiresAt = new Date(Date.now() + Number(process.env.ROOM_TTL_DAYS || 30) * 86400000);
+      await Room.updateOne(
+        { _id: room._id },
+        { $push: { chat: { $each: [entry], $slice: -100 } }, $set: { lastActivityAt: new Date(), expiresAt } }
+      );
       socket.lastChatAt = now;
       io.to(String(roomId)).emit("room:chat", entry);
     } catch (err) { socket.emit("game:error", { message: err.message }); }
