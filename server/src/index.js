@@ -81,7 +81,7 @@ io.on("connection", socket => {
       const now = Date.now();
       if (socket.lastChatAt && now - socket.lastChatAt < 800)
         return socket.emit("game:error", { message: "Please slow down before sending another message." });
-      const text = String(message || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+      const text = String(message || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
       if (!text || text.length > 280)
         return socket.emit("game:error", { message: "Chat messages must be between 1 and 280 characters." });
       const room = await Room.findById(roomId);
