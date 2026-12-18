@@ -198,7 +198,9 @@ export function finishTurn(s,userId) {
  p.hasRolled=false;const alive=s.players.filter(x=>!x.bankrupt);
  if(alive.length<=1){s.winnerId=alive[0]?.userId||null;s.phase="finished";}
  else if (p.extraTurn) { p.extraTurn = false; log(s,{type:"extra_turn",userId:p.userId}); }
- else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex)s.round++;s.turnIndex=next;}
+ else {let next=s.turnIndex,guard=0;do{next=(next+1)%s.players.length;guard++;}while(s.players[next]?.bankrupt&&guard<s.players.length);if(next<=s.turnIndex)s.round++;s.turnIndex=next;
+   if(s.round>(s.maxRounds||25)){const ranked=alive.map(player=>({player,value:score(player,s.tiles)})).sort((a,b)=>b.value-a.value);s.winnerId=ranked[0]?.player.userId||null;s.phase="finished";s.finalStandings=ranked.map((entry,index)=>({rank:index+1,userId:entry.player.userId,name:entry.player.name,netWorth:entry.value}));}
+ }
  log(s,{type:"turn_end",userId:p.userId,round:s.round});return s;
 }
 export const score=(p,tiles)=>p.cash-p.loans+p.properties.reduce((n,id)=>{const t=tiles.find(x=>x.id===id);return n+(t?.mortgaged?0:(t?.price||0)*(1+(t?.level||0)*.5));},0);
