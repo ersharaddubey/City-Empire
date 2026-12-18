@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score, settleDebt, declareBankruptcy, finishTurn, startAuction, bidAuction, closeAuction } from "../src/game/engine.js";
+import { newGameState, roll, buy, build, mortgage, redeemMortgage, takeLoan, repayLoan, score, settleDebt, declareBankruptcy, finishTurn, startAuction, bidAuction, closeAuction, proposeTrade, respondTrade } from "../src/game/engine.js";
 
 const setup = () => {
   const members = [
@@ -252,4 +252,43 @@ test("a room waits for a second player before accepting dice rolls", () => {
     { userId: "friend", displayName: "Friend", seat: 1 }
   ]);
   assert.equal(ready.phase, "playing");
+});
+
+test("accepted trades transfer cash and property in both directions", () => {
+  const state = setup();
+  const a = state.players[0], b = state.players[1];
+  const cityA = state.tiles.find(t => t.type === "property");
+  const cityB = state.tiles.filter(t => t.type === "property")[1];
+  cityA.ownerId = a.userId; a.properties.push(cityA.id);
+  cityB.ownerId = b.userId; b.properties.push(cityB.id);
+  const aCash = a.cash, bCash = b.cash;
+  const offer = proposeTrade(state, a.userId, {
+    toUserId: b.userId, giveProperties: [cityA.id], takeProperties: [cityB.id],
+    giveCash: 1000, takeCash: 500
+  });
+  assert.equal(offer.status, "pending");
+  respondTrade(state, b.userId, offer.id, true);
+  assert.equal(cityA.ownerId, b.userId);
+  assert.equal(cityB.ownerId, a.userId);
+  assert.equal(a.cash, aCash - 500);
+  assert.equal(b.cash, bCash + 500);
+  assert.ok(a.properties.includes(cityB.id));
+  assert.ok(b.properties.includes(cityA.id));
+});
+
+test("trade acceptance fails safely if offered property ownership has changed", () => {
+  const state = setup();
+  const a = state.players[0], b = state.players[1];
+  const city = state.tiles.find(t => t.type === "property");
+  city.ownerId = a.userId; a.properties.push(city.id);
+  const offer = proposeTrade(state, a.userId, { toUserId: b.userId, giveProperties: [city.id] });
+  city.ownerId = null;
+  assert.throws(() => respondTrade(state, b.userId, offer.id, true), /ownership changed/);
+  assert.equal(offer.status, "pending");
+});
+
+test("trade offers reject negative cash and empty exchanges", () => {
+  const state = setup();
+  assert.throws(() => proposeTrade(state, "player-a", { toUserId: "player-b", giveCash: -100 }), /non-negative/);
+  assert.throws(() => proposeTrade(state, "player-a", { toUserId: "player-b" }), /must include/);
 });
