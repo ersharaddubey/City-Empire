@@ -116,17 +116,16 @@ test("development requires ownership of the complete colour group", () => {
   assert.equal(player.cash, before - Math.round(group[0].price * 0.5));
 });
 
-test("action cards are applied once when played, not when drawn", () => {
+test("action cards are applied once when played, not when drawn", async () => {
   const state = setup();
   const player = state.players[0];
   player.cards.push({ id: "grant-1", name: "Government Grant", effect: "cash", value: 1000 });
   const before = player.cash;
   assert.equal(player.cash, before);
-  import("../src/game/engine.js").then(({ playCard }) => {
-    playCard(state, player.userId, "grant-1");
-    assert.equal(player.cash, before + 1000);
-    assert.equal(player.cards.length, 0);
-  });
+  const { playCard } = await import("../src/game/engine.js");
+  playCard(state, player.userId, "grant-1");
+  assert.equal(player.cash, before + 1000);
+  assert.equal(player.cards.length, 0);
 });
 
 test("extra-turn card keeps the turn with the same player once", async () => {
