@@ -17,8 +17,8 @@ r.post("/:id/ai-fill",async(req,res,next)=>{try{
  for(let i=0;i<Math.min(requested,4-active.length);i++){
   const userId=new mongoose.Types.ObjectId();
   const seat=[0,1,2,3].find(n=>!active.some(m=>m.seat===n));
-  const member={userId,seat,displayName:["Atlas","Nova","Orion"][i]||"City AI",kind:"ai",status:"active"};
-  const bot=newGameState(room.board,[member]).players[0];
+  const member={userId,seat,displayName:["Atlas","Nova","Orion"][active.filter(m=>m.kind==="ai").length]||"City AI",kind:"ai",status:"active"};
+  const bot=newGameState(room.board,[member],room.matchLength).players[0];
   bot.isAI=true;bot.aiDifficulty=difficulty;
   room.state.players.push(bot);room.members.push(member);active.push(member);created.push({userId:String(userId),name:bot.name,difficulty});
  }
