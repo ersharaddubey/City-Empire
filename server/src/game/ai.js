@@ -14,9 +14,6 @@ export function runAiTurn(state, userId, difficulty = "medium") {
   if (state.players[state.turnIndex]?.userId !== player.userId) throw new Error("It is not the AI turn");
 
   const events = [];
-  const diceEvent = roll(state, player.userId);
-  events.push(diceEvent);
-
   if (player.pendingDebt) {
     while (player.cash < player.pendingDebt.amount && player.loans < 10000) {
       const remaining = 10000 - player.loans;
@@ -38,6 +35,11 @@ export function runAiTurn(state, userId, difficulty = "medium") {
       return events;
     }
   }
+
+  const diceEvent = roll(state, player.userId);
+  events.push(diceEvent);
+
+
 
   if (diceEvent.purchaseAvailable) {
     const tile = state.tiles[player.position];
